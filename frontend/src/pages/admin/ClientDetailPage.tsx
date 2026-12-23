@@ -23,11 +23,13 @@ import { errorMessage } from "../../lib/api/errors";
 import type { AdAccount, Tenant, TenantInput, TenantStatus } from "../../lib/api/types";
 import { ActivityList } from "./ActivityPage";
 import { tenantSchema } from "./ClientsPage";
+import { NewContentLink, StaffContentBoard } from "./ContentPages";
 
-type Tab = "overview" | "users" | "connections" | "audits" | "reports" | "activity";
+type Tab = "overview" | "users" | "content" | "connections" | "audits" | "reports" | "activity";
 const TABS: Array<{ value: Tab; label: string }> = [
   { value: "overview", label: "Overview" },
   { value: "users", label: "Users" },
+  { value: "content", label: "Content" },
   { value: "connections", label: "Connections" },
   { value: "audits", label: "Audits" },
   { value: "reports", label: "Reports" },
@@ -60,6 +62,12 @@ export function ClientDetailPage() {
       <Tabs label="Client sections" value={tab} onChange={(value) => setParams({ tab: value }, { replace: true })} items={TABS} />
       {tab === "overview" && <OverviewTab tenant={tenant} openTab={(value) => setParams({ tab: value }, { replace: true })} />}
       {tab === "users" && <ClientUsersPanel tenantId={tenant.id} tenantActive={tenant.status === "active"} />}
+      {tab === "content" && (
+        <div className="space-y-4">
+          {tenant.status === "active" && <div className="flex justify-end"><NewContentLink tenantId={tenant.id} /></div>}
+          <StaffContentBoard tenantId={tenant.id} showClient={false} />
+        </div>
+      )}
       {tab === "connections" && <ConnectionsPanel tenantId={tenant.id} canManage />}
       {tab === "audits" && <AuditsTab tenantId={tenant.id} />}
       {tab === "reports" && <ReportsTab tenantId={tenant.id} />}

@@ -9,6 +9,8 @@ import type {
   AuditRun,
   CampaignPerformance,
   Connection,
+  ContentItem,
+  ContentMedia,
   DailyPerformance,
   CreateTenantUserResult,
   IntegrationStatus,
@@ -32,6 +34,14 @@ const SYNC_JOB_COLUMNS = "id, tenant_id, connection_id, provider, job_type, stat
 const AUDIT_RUN_COLUMNS = "id, tenant_id, title, period_start, period_end, status, engine_version, overall_score, platform_scores, category_scores, kpis, summary, ad_account_ids, reviewed_at, published_at, created_at, updated_at";
 const FINDING_COLUMNS = "id, tenant_id, audit_run_id, ad_account_id, campaign_id, rule_id, category, platform, severity, title, description, recommendation, evidence, estimated_impact, impact_currency, status, reviewer_note, sort_order";
 const REPORT_COLUMNS = "id, tenant_id, audit_run_id, report_name, report_type, storage_path, status, visibility, file_size_bytes, error_message, generated_at, published_at, created_at";
+const CONTENT_COLUMNS = "id, tenant_id, content_type, status, created_at, updated_at, "
+  + "versions:content_versions(id, version_no, title, body, note, link_url, due_date, media, submitted_at, created_at), "
+  + "reviews:content_reviews(id, version_id, decision, comment, reviewer_name, created_at)";
+const CONTENT_URL_SECONDS = 3600;
+const FILE_EXTENSIONS: Record<string, string> = {
+  "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp",
+  "video/mp4": "mp4", "video/quicktime": "mov", "video/webm": "webm",
+};
 
 const PAGE_SIZE = 1000;
 
@@ -294,6 +304,78 @@ export function createSupabaseApi(typedClient: SupabaseClient<never> | SupabaseC
       document.body.appendChild(link);
       link.click();
       link.remove();
+    },
+
+    async listContent(tenantId) {
+      return allRows<ContentItem>((from, to) => {
+        let query = supabase.from("content_items").select(CONTENT_COLUMNS).order("updated_at", { ascending: false }).order("id").range(from, to);
+        if (tenantId) query = query.eq("tenant_id", tenantId);
+        return query as unknown as PromiseLike<{ data: ContentItem[] | null; error: { code?: string; message?: string } | null }>;
+      });
+    },
+
+    async getContent(itemId) {
+      return unwrap(await supabase.from("content_items").select(CONTENT_COLUMNS).eq("id", itemId).maybeSingle()) as unknown as ContentItem | null;
+    },
+
+    async saveContent(input) {
+      const bucket = supabase.storage.from("content");
+      const uploaded: string[] = [];
+      try {
+        const media: ContentMedia[] = [];
+        for (const file of input.media) {
+          if (!(file instanceof File)) {
+            media.push(file);
+            continue;
+          }
+          const path = `${input.tenantId}/${crypto.randomUUID()}.${FILE_EXTENSIONS[file.type] ?? "bin"}`;
+          const { error } = await bucket.upload(path, file, { contentType: file.type, upsert: false });
+          if (error) throw new ApiError(`"${file.name}" could not be uploaded. Check its type and size (up to 50 MB) and try again.`, "storage_error");
+          uploaded.push(path);
+          media.push({ path, name: file.name.slice(0, 255), mime: file.type, size: file.size });
+        }
+        const itemId = unwrap(await supabase.rpc("save_content_draft", {
+          p_tenant_id: input.tenantId,
+          p_item_id: input.itemId ?? null,
+          p_content_type: input.type,
+          p_version: { title: input.title, body: input.body, note: input.note, link_url: input.linkUrl, due_date: input.dueDate, media },
+        })) as string;
+        // Best effort: storage policy keeps files that a sent version uses.
+        if (input.removed?.length) await bucket.remove(input.removed.map((file) => file.path)).catch(() => undefined);
+        return itemId;
+      } catch (error) {
+        // Remove uploads only when the save was definitely rejected. After a lost
+        // response the draft may exist and use them; leftovers are staff-only.
+        const rejected = error instanceof ApiError && (error.code === "storage_error" || /^[0-9A-Z]{5}$/.test(error.code));
+        if (rejected && uploaded.length > 0) await bucket.remove(uploaded).catch(() => undefined);
+        throw error;
+      }
+    },
+
+    async submitContent(itemId) {
+      unwrap(await supabase.rpc("submit_content", { p_item_id: itemId }));
+    },
+
+    async recallContent(itemId) {
+      unwrap(await supabase.rpc("recall_content", { p_item_id: itemId }));
+    },
+
+    async deleteContent(item) {
+      // Record first, as for reports: a leftover file is never client-readable.
+      unwrap(await supabase.rpc("delete_content", { p_item_id: item.id }));
+      const paths = item.versions.flatMap((version) => version.media.map((file) => file.path));
+      if (paths.length > 0) await supabase.storage.from("content").remove(paths);
+    },
+
+    async reviewContent(versionId, decision, comment) {
+      unwrap(await supabase.rpc("review_content", { p_version_id: versionId, p_decision: decision, p_comment: comment?.trim() || null }));
+    },
+
+    async getContentUrls(paths) {
+      if (paths.length === 0) return {};
+      const { data, error } = await supabase.storage.from("content").createSignedUrls(paths, CONTENT_URL_SECONDS);
+      if (error) throw new ApiError("The files could not be loaded. You may not have access to them.", "storage_error");
+      return Object.fromEntries((data ?? []).flatMap((file) => (file.path && file.signedUrl ? [[file.path, file.signedUrl]] : [])));
     },
 
     async listActivity(tenantId) {

@@ -30,6 +30,9 @@ export const queryKeys = {
   auditRun: (auditRunId: string) => ["audit-run", auditRunId] as const,
   findings: (auditRunId: string) => ["findings", auditRunId] as const,
   reports: (tenantId?: string) => ["reports", tenantId ?? "all"] as const,
+  content: (tenantId?: string) => ["content", tenantId ?? "all"] as const,
+  contentItem: (itemId: string) => ["content-item", itemId] as const,
+  contentUrls: (paths: string[]) => ["content-urls", ...paths] as const,
   activity: (tenantId?: string) => ["activity", tenantId ?? "all"] as const,
 };
 
@@ -38,6 +41,7 @@ const INVALIDATES: Record<RealtimeTable, string[]> = {
   ad_accounts: ["ad-accounts", "campaigns", "daily", "connections", "sync-status"],
   audit_runs: ["audit-runs", "audit-run", "overview"],
   reports: ["reports", "overview"],
+  content_items: ["content", "content-item"],
 };
 
 /** Subscribes to Supabase Realtime (RLS-filtered) and refreshes affected queries. */

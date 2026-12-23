@@ -1,0 +1,200 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ArrowLeft, ArrowRight, Check, CheckCheck } from "lucide-react";
+import { useState } from "react";
+import { Link, useParams } from "react-router-dom";
+import { toast } from "sonner";
+import { Alert } from "../../components/ui/Alert";
+import { Button } from "../../components/ui/Button";
+import { ConfirmButton, Select, Tabs, Textarea } from "../../components/ui/Controls";
+import { Field } from "../../components/ui/Field";
+import { LoadingState } from "../../components/ui/LoadingState";
+import { EmptyState, ErrorState, PageHeader, QueryView, SectionCard } from "../../components/ui/States";
+import { ContentList, ContentPreview, ContentStatusBadge, ContentTypeLabel, VersionHistory } from "../../features/content/ContentViews";
+import { CONTENT_GROUPS, reviewOf, sentVersions, type ContentGroup } from "../../features/content/model";
+import { formatDate, formatDateTime } from "../../lib/analytics";
+import { queryKeys, useApi } from "../../lib/api/ApiProvider";
+import { errorMessage } from "../../lib/api/errors";
+import type { ContentDecision, ContentStatus } from "../../lib/api/types";
+import { roleAtLeast, useWorkspace } from "./workspace";
+
+type Stage = Exclude<ContentStatus, "draft">;
+
+export function ApprovalsPage() {
+  const api = useApi();
+  const workspace = useWorkspace();
+  const [stage, setStage] = useState<Stage>("in_review");
+  const [group, setGroup] = useState<ContentGroup | "">("");
+  const content = useQuery({ queryKey: queryKeys.content(workspace.tenant_id), queryFn: () => api.listContent(workspace.tenant_id) });
+  const types = CONTENT_GROUPS.find((entry) => entry.value === group)?.types;
+  const all = (content.data ?? []).filter((item) => !types || types.includes(item.content_type));
+  const visible = all.filter((item) => item.status === stage);
+  const count = (value: Stage) => all.filter((item) => item.status === value).length;
+  const empty = {
+    in_review: { icon: <CheckCheck />, title: "You're all caught up", description: "New content from your PRISIM team appears here for your approval." },
+    changes_requested: { title: "No open change requests", description: "Content you asked PRISIM to change stays here until the next version arrives." },
+    approved: { title: "Nothing approved yet", description: "Content you approve is kept here." },
+  }[stage];
+  return (
+    <div className="space-y-6">
+      <PageHeader eyebrow={workspace.business_name} title="Approvals" description="Review reels, posts, carousels and writing before they go live." />
+      <Tabs
+        label="Approval status"
+        value={stage}
+        onChange={setStage}
+        items={[
+          { value: "in_review", label: "To review", count: count("in_review") },
+          { value: "changes_requested", label: "Changes requested", count: count("changes_requested") },
+          { value: "approved", label: "Approved", count: count("approved") },
+        ]}
+      />
+      <SectionCard
+        title={{ in_review: "Waiting for your approval", changes_requested: "With PRISIM for changes", approved: "Approved content" }[stage]}
+        actions={(
+          <Select aria-label="Filter by type" value={group} onChange={(event) => setGroup(event.target.value as ContentGroup | "")}>
+            <option value="">All types</option>
+            {CONTENT_GROUPS.map((entry) => <option key={entry.value} value={entry.value}>{entry.label}</option>)}
+          </Select>
+        )}
+      >
+        <QueryView query={content} isEmpty={() => visible.length === 0} empty={<EmptyState {...empty} />}>
+          {() => <ContentList items={visible} linkTo={(item) => `${workspace.base}/approvals/${item.id}`} />}
+        </QueryView>
+      </SectionCard>
+    </div>
+  );
+}
+
+export function ApprovalDetailPage() {
+  const { itemId = "" } = useParams();
+  // Remount per item, so feedback typed for one never carries over to the next.
+  return <ApprovalDetail key={itemId} itemId={itemId} />;
+}
+
+function ApprovalDetail({ itemId }: { itemId: string }) {
+  const api = useApi();
+  const workspace = useWorkspace();
+  const queryClient = useQueryClient();
+  const [selected, setSelected] = useState<string | null>(null);
+  const [comment, setComment] = useState("");
+  const [commentError, setCommentError] = useState("");
+  const query = useQuery({ queryKey: queryKeys.contentItem(itemId), queryFn: () => api.getContent(itemId) });
+  const list = useQuery({ queryKey: queryKeys.content(workspace.tenant_id), queryFn: () => api.listContent(workspace.tenant_id) });
+  const review = useMutation({
+    mutationFn: ({ versionId, decision }: { versionId: string; decision: ContentDecision }) => api.reviewContent(versionId, decision, comment),
+    onSuccess: (_data, { decision }) => {
+      toast.success(decision === "approved" ? "Approved. PRISIM can go ahead" : "Your feedback was sent to PRISIM");
+      setComment("");
+    },
+    onError: (error) => toast.error(errorMessage(error)),
+    // Also after an error: it usually means a newer version has arrived.
+    onSettled: () => Promise.all([
+      queryClient.invalidateQueries({ queryKey: ["content"] }),
+      queryClient.invalidateQueries({ queryKey: ["content-item"] }),
+    ]),
+  });
+
+  if (query.isLoading) return <LoadingState label="Loading content…" />;
+  if (query.error) return <ErrorState error={query.error} onRetry={() => void query.refetch()} />;
+  const item = query.data;
+  const latest = item && sentVersions(item)[0];
+  if (!item || !latest || item.tenant_id !== workspace.tenant_id) {
+    return <EmptyState title="Content not available" description="Your PRISIM team may have taken it back to make changes." action={<Link className="text-sm font-medium text-accent-700" to={`${workspace.base}/approvals`}>Back to approvals</Link>} />;
+  }
+
+  const version = item.versions.find((entry) => entry.id === selected) ?? latest;
+  const viewingLatest = version.id === latest.id;
+  const decision = reviewOf(item, latest.id);
+  const canDecide = roleAtLeast(workspace.role, "manager");
+  const next = (list.data ?? []).find((entry) => entry.status === "in_review" && entry.id !== item.id);
+
+  return (
+    <div className="space-y-6">
+      <Link to={`${workspace.base}/approvals`} className="inline-flex items-center gap-1.5 text-sm text-slate-500 hover:text-ink-950">
+        <ArrowLeft aria-hidden="true" className="h-4 w-4" /> Approvals
+      </Link>
+      <PageHeader
+        eyebrow={workspace.business_name}
+        title={version.title}
+        description={<span className="inline-flex flex-wrap items-center gap-3"><ContentTypeLabel type={item.content_type} /><ContentStatusBadge status={item.status} />{item.status === "in_review" && latest.due_date && <span>Please approve by {formatDate(latest.due_date)}</span>}</span>}
+      />
+      <div className="grid items-start gap-5 lg:grid-cols-[1.6fr_1fr]">
+        <SectionCard
+          title={`Version ${version.version_no}`}
+          description={`Sent ${formatDateTime(version.submitted_at)}`}
+          actions={!viewingLatest && <Button size="small" variant="secondary" onClick={() => setSelected(null)}>Show latest</Button>}
+        >
+          {version.note && <p className="whitespace-pre-wrap border-b border-slate-100 px-5 py-4 text-sm leading-6 text-slate-600 sm:px-6"><span className="font-semibold text-ink-950">From PRISIM: </span>{version.note}</p>}
+          <ContentPreview type={item.content_type} version={version} />
+        </SectionCard>
+        <div className="space-y-5 lg:sticky lg:top-24">
+          <SectionCard title={item.status === "in_review" ? "Your decision" : "Decision"}>
+            <div className="space-y-4 p-5 sm:p-6">
+              {item.status !== "in_review" ? (
+                <>
+                  <Alert tone={item.status === "approved" ? "success" : "info"} title={item.status === "approved" ? "Approved" : "Changes requested"}>
+                    {decision && `${decision.reviewer_name}, ${formatDateTime(decision.created_at)}. `}
+                    {item.status === "changes_requested" && "PRISIM will send a new version for your approval."}
+                  </Alert>
+                  {next && canDecide && (
+                    <Link to={`${workspace.base}/approvals/${next.id}`} className="inline-flex items-center gap-1.5 text-sm font-semibold text-accent-700 hover:underline">
+                      Review next: {sentVersions(next)[0]?.title} <ArrowRight aria-hidden="true" className="h-4 w-4 shrink-0" />
+                    </Link>
+                  )}
+                </>
+              ) : !canDecide ? (
+                <p className="text-sm leading-6 text-slate-600">You can view this content. Your workspace owner approves it or requests changes.</p>
+              ) : !viewingLatest ? (
+                <p className="text-sm leading-6 text-slate-600">You're viewing an older version. Show the latest version to approve it or request changes.</p>
+              ) : (
+                <>
+                  <Field label="Feedback" htmlFor="review-comment" error={commentError} hint="Needed only if you request changes.">
+                    <Textarea
+                      id="review-comment"
+                      maxLength={4000}
+                      placeholder="What should we change?"
+                      value={comment}
+                      onChange={(event) => {
+                        setComment(event.target.value);
+                        setCommentError("");
+                      }}
+                    />
+                  </Field>
+                  <div className="flex flex-col gap-2">
+                    <ConfirmButton
+                      title="Approve this content?"
+                      description={`PRISIM can publish "${latest.title}" exactly as shown. An approval can't be undone here.`}
+                      confirmLabel="Approve"
+                      confirmVariant="primary"
+                      variant="primary"
+                      size="default"
+                      disabled={review.isPending}
+                      onConfirm={() => review.mutateAsync({ versionId: latest.id, decision: "approved" }).catch(() => undefined)}
+                    >
+                      <Check aria-hidden="true" className="h-4 w-4" /> Approve
+                    </ConfirmButton>
+                    <Button
+                      variant="secondary"
+                      disabled={review.isPending}
+                      loading={review.isPending && review.variables?.decision === "changes_requested"}
+                      onClick={() => {
+                        if (!comment.trim()) setCommentError("Describe the changes you need.");
+                        else review.mutate({ versionId: latest.id, decision: "changes_requested" });
+                      }}
+                    >
+                      Request changes
+                    </Button>
+                  </div>
+                </>
+              )}
+            </div>
+          </SectionCard>
+          {(sentVersions(item).length > 1 || item.reviews.length > 0) && (
+            <SectionCard title="History">
+              <VersionHistory item={item} selectedId={version.id} onSelect={setSelected} />
+            </SectionCard>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

@@ -26,6 +26,7 @@ reports.
 | Analytics | Per-client performance tab | Campaign analytics: KPIs, daily trend, spend by campaign, sortable table |
 | Audits | Run the engine (18 rules, scored 0–100), review/dismiss/annotate findings, edit summary, publish, archive | Published audits only, without dismissed findings |
 | Reports | Generate PDF (internal or shared), share/unshare, delete | Download shared reports via one-minute signed URLs |
+| Content approvals | Send reels, posts, carousels, scripts and reel descriptions for approval; recall, revise after feedback, approval history | Approve or request changes (owner, admin, manager); viewers read only |
 | Activity | Database-written audit trail | – |
 
 Realtime updates refresh sync status, accounts, audits and reports as they change.

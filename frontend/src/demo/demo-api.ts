@@ -17,6 +17,8 @@ import type {
   AuditStatus,
   CampaignPerformance,
   Connection,
+  ContentItem,
+  ContentMedia,
   DailyPerformance,
   DateRange,
   Member,
@@ -27,6 +29,8 @@ import type {
   SyncJob,
   Tenant,
 } from "../lib/api/types";
+import { contentProblem, draftVersion, sentVersions } from "../features/content/model";
+import { demoContent } from "./content-fixtures";
 import {
   DEMO_TENANT_IDS,
   DEMO_USERS,
@@ -59,9 +63,10 @@ type DemoState = {
   findings: AuditFinding[];
   reports: Report[];
   activity: ActivityEntry[];
+  content: ContentItem[];
 };
 
-export function createDemoApi(options: { actorId: () => string; actorEmail: () => string }): PortalApi {
+export function createDemoApi(options: { actorId: () => string; actorEmail: () => string; actorName?: () => string }): PortalApi {
   const data = generateDemoData();
   const state: DemoState = {
     tenants: demoTenants(),
@@ -75,7 +80,10 @@ export function createDemoApi(options: { actorId: () => string; actorEmail: () =
     findings: [],
     reports: [],
     activity: [],
+    content: demoContent(),
   };
+  // Uploaded demo files stay in this tab as object URLs.
+  const contentUrls = new Map<string, string>();
   const listeners = new Map<number, { tables: RealtimeTable[]; onChange: () => void }>();
   let listenerId = 0;
 
@@ -101,6 +109,25 @@ export function createDemoApi(options: { actorId: () => string; actorEmail: () =
     const tenant = state.tenants.find((item) => item.id === tenantId);
     if (!tenant) throw new ApiError("Unknown client.", "22023");
     return tenant;
+  }
+
+  // Same visibility as the database policies: clients never receive drafts.
+  function visibleContent(item: ContentItem): ContentItem | null {
+    const copy = structuredClone(item);
+    if (options.actorId() === DEMO_USERS.staff.id) return copy;
+    return item.status === "draft" ? null : { ...copy, versions: sentVersions(copy) };
+  }
+
+  function contentOrThrow(itemId: string) {
+    const item = state.content.find((entry) => entry.id === itemId);
+    if (!item) throw new ApiError("Unknown content.", "22023");
+    return item;
+  }
+
+  function touchContent(item: ContentItem, action: string) {
+    item.updated_at = new Date().toISOString();
+    log(`content_items.${action}`, item.tenant_id, "content_items", item.id);
+    emit("content_items");
   }
 
   /** Synthetic Meta platform metrics for one row (demo only): link clicks and the objective's result. */
@@ -764,6 +791,108 @@ export function createDemoApi(options: { actorId: () => string; actorEmail: () =
       link.click();
       link.remove();
       setTimeout(() => URL.revokeObjectURL(url), 10_000);
+    },
+
+    async listContent(tenantId) {
+      await wait();
+      return state.content
+        .filter((item) => !tenantId || item.tenant_id === tenantId)
+        .flatMap((item) => visibleContent(item) ?? [])
+        .sort((a, b) => b.updated_at.localeCompare(a.updated_at));
+    },
+
+    async getContent(itemId) {
+      await wait(120);
+      const item = state.content.find((entry) => entry.id === itemId);
+      return item ? visibleContent(item) : null;
+    },
+
+    async saveContent(input) {
+      await wait(400);
+      const now = new Date().toISOString();
+      let item = input.itemId ? contentOrThrow(input.itemId) : null;
+      if (item?.status === "approved") throw new ApiError("Approved content cannot be changed", "55000");
+      if (item?.status === "in_review") throw new ApiError("Recall this content before editing it", "55000");
+      if (!item) {
+        tenantOrThrow(input.tenantId);
+        item = { id: newId(), tenant_id: input.tenantId, content_type: input.type, status: "draft", created_at: now, updated_at: now, versions: [], reviews: [] };
+        state.content.push(item);
+      }
+      const media = input.media.map((file): ContentMedia => {
+        if (!(file instanceof File)) return file;
+        const path = `${input.tenantId}/${newId()}`;
+        contentUrls.set(path, URL.createObjectURL(file));
+        return { path, name: file.name, mime: file.type, size: file.size };
+      });
+      let draft = draftVersion(item);
+      if (!draft) {
+        draft = { id: newId(), version_no: item.versions.length + 1, title: "", body: null, note: null, link_url: null, due_date: null, media: [], submitted_at: null, created_at: now };
+        item.versions.push(draft);
+      }
+      Object.assign(draft, {
+        title: input.title.trim(),
+        body: input.body.trim() || null,
+        note: input.note.trim() || null,
+        link_url: input.linkUrl.trim() || null,
+        due_date: input.dueDate || null,
+        media,
+      });
+      touchContent(item, input.itemId ? "update" : "insert");
+      return item.id;
+    },
+
+    async submitContent(itemId) {
+      await wait();
+      const item = contentOrThrow(itemId);
+      const draft = draftVersion(item);
+      if (!draft) throw new ApiError("Save a new version before sending it for approval", "55000");
+      const problem = contentProblem(item.content_type, draft);
+      if (problem) throw new ApiError(problem, "23514");
+      draft.submitted_at = new Date().toISOString();
+      item.status = "in_review";
+      touchContent(item, "update");
+    },
+
+    async recallContent(itemId) {
+      await wait();
+      const item = contentOrThrow(itemId);
+      if (item.status !== "in_review") throw new ApiError("Only content awaiting approval can be recalled", "55000");
+      Object.assign(sentVersions(item)[0], { id: newId(), submitted_at: null });
+      item.status = item.reviews.length > 0 ? "changes_requested" : "draft";
+      touchContent(item, "update");
+    },
+
+    async deleteContent({ id }) {
+      await wait();
+      const item = contentOrThrow(id);
+      if (item.status !== "draft") throw new ApiError("Only drafts can be deleted", "55000");
+      state.content = state.content.filter((entry) => entry.id !== id);
+      touchContent(item, "delete");
+    },
+
+    async reviewContent(versionId, decision, comment) {
+      await wait();
+      const item = state.content.find((entry) => entry.status === "in_review" && sentVersions(entry)[0]?.id === versionId);
+      if (!item) throw new ApiError("This content has changed. Reload to see the latest version", "55000");
+      if (decision === "changes_requested" && !comment?.trim()) throw new ApiError("Describe the changes you need", "23514");
+      item.reviews.push({
+        id: newId(),
+        version_id: versionId,
+        decision,
+        comment: comment?.trim() || null,
+        reviewer_name: options.actorName?.() ?? options.actorEmail(),
+        created_at: new Date().toISOString(),
+      });
+      item.status = decision;
+      touchContent(item, "update");
+    },
+
+    async getContentUrls(paths) {
+      // Fixture media carries its image inline (data: URL) as its path.
+      return Object.fromEntries(paths.flatMap((path) => {
+        const url = path.startsWith("data:") ? path : contentUrls.get(path);
+        return url ? [[path, url]] : [];
+      }));
     },
 
     async listActivity(tenantId) {

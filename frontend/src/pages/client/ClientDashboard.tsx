@@ -1,17 +1,19 @@
 import { formatMoney } from "@functions/_shared/format.ts";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowUpRight, ClipboardCheck, FileText, Link2 } from "lucide-react";
+import { ArrowUpRight, CheckCheck, ClipboardCheck, FileText, Link2 } from "lucide-react";
 import { useMemo } from "react";
 import { Link } from "react-router-dom";
 import { TrendChart } from "../../components/charts/TrendChart";
 import { ProviderBadge, SeverityBadge, StatusBadge } from "../../components/ui/Badge";
 import { Card } from "../../components/ui/Card";
 import { LoadingState } from "../../components/ui/LoadingState";
-import { EmptyState, PageHeader, SectionCard } from "../../components/ui/States";
+import { EmptyState, PageHeader, QueryView, SectionCard } from "../../components/ui/States";
 import { useAuth } from "../../context/AuthProvider";
 import { currenciesOf, dailyTotals, formatDate, presetRange, relativeTime } from "../../lib/analytics";
 import { summarizePlatforms } from "@functions/_shared/analytics/platform.ts";
 import { PlatformSummaries } from "../../features/analytics/PlatformSummaries";
+import { ContentList } from "../../features/content/ContentViews";
+import { sortByStatus } from "../../features/content/model";
 import { queryKeys, useApi, useRealtime } from "../../lib/api/ApiProvider";
 import { useWorkspace } from "./workspace";
 import { PlatformScoreRings, ScoreStatusBanner } from "../../features/audits/AuditComponents";
@@ -46,6 +48,9 @@ export function ClientDashboard() {
     queryFn: () => api.listFindings(latest!.id),
     enabled: Boolean(latest),
   });
+  const content = useQuery({ queryKey: queryKeys.content(tenantId), queryFn: () => api.listContent(tenantId) });
+  const toApprove = (content.data ?? []).filter((item) => item.status === "in_review").length;
+  const contentItems = sortByStatus(content.data ?? [], ["in_review", "changes_requested", "approved"]).slice(0, 4);
   const reports = useQuery({ queryKey: queryKeys.reports(tenantId), queryFn: () => api.listReports(tenantId) });
 
   // Totals are only meaningful in one currency. Check the returned rows too:
@@ -82,12 +87,22 @@ export function ClientDashboard() {
         <section className="grid gap-4 lg:grid-cols-[1.6fr_1fr]">
           {/* Last 30 days, per platform: Google and Meta results are never added together. */}
           <PlatformSummaries summaries={summaries} compact />
-          <Card className="px-3 pb-2 pt-4">
+          <Card className="min-w-0 px-3 pb-2 pt-4">
             <p className="px-2 text-sm text-slate-500">Daily spend, all platforms ({currency})</p>
             {daily.isLoading ? <LoadingState /> : <TrendChart points={trend} label="Spend" height={150} format={(value) => formatMoney(value, currency, 0)} />}
           </Card>
         </section>
       )}
+
+      <SectionCard
+        title="Content approvals"
+        description={toApprove > 0 ? `${toApprove} waiting for your approval` : undefined}
+        actions={<Link to={`${workspace.base}/approvals`} className="inline-flex items-center gap-1 text-sm font-medium text-accent-700">All approvals <ArrowUpRight aria-hidden="true" className="h-4 w-4" /></Link>}
+      >
+        <QueryView query={content} empty={<EmptyState icon={<CheckCheck />} title="No content yet" description="Reels, posts, carousels and writing from your PRISIM team appear here for your approval." />}>
+          {() => <ContentList items={contentItems} linkTo={(item) => `${workspace.base}/approvals/${item.id}`} />}
+        </QueryView>
+      </SectionCard>
 
       <div className="grid gap-5 lg:grid-cols-[1.3fr_1fr]">
         <SectionCard

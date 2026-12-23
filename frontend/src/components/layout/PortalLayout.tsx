@@ -1,7 +1,9 @@
+import { useQuery } from "@tanstack/react-query";
 import {
   Activity,
   ArrowUpRight,
   BarChart3,
+  CheckCheck,
   ChevronDown,
   CircleHelp,
   FileText,
@@ -28,6 +30,7 @@ import {
   DropdownMenuTrigger,
 } from "../ui/DropdownMenu";
 import { useAuth } from "../../context/AuthProvider";
+import { queryKeys, useApi, useRealtime } from "../../lib/api/ApiProvider";
 import { cn } from "../../lib/utils";
 
 type Portal = "staff" | "client";
@@ -38,16 +41,36 @@ const staffNavigation = [
   { label: "Connections", path: "connections", icon: Link2 },
   { label: "Audits", path: "audits", icon: ShieldCheck },
   { label: "Reports", path: "reports", icon: FileText },
+  { label: "Content", path: "content", icon: CheckCheck },
   { label: "Activity", path: "activity", icon: Activity },
 ];
 
 const clientNavigation = [
   { label: "Overview", path: "", icon: LayoutDashboard },
+  { label: "Approvals", path: "approvals", icon: CheckCheck },
   { label: "Ad accounts", path: "accounts", icon: Link2 },
   { label: "Campaigns", path: "campaigns", icon: BarChart3 },
   { label: "Audit findings", path: "audits", icon: ShieldCheck },
   { label: "Reports", path: "reports", icon: FileText },
 ];
+
+/** Content waiting on this person: change requests for staff, approvals for clients. */
+function useContentCount(portal: Portal, tenantId: string | undefined) {
+  const api = useApi();
+  useRealtime(["content_items"]);
+  const staff = portal === "staff";
+  const { data } = useQuery({
+    queryKey: queryKeys.content(staff ? undefined : tenantId),
+    queryFn: () => api.listContent(staff ? undefined : tenantId),
+    enabled: staff || Boolean(tenantId),
+  });
+  return (data ?? []).filter((item) => item.status === (staff ? "changes_requested" : "in_review")).length;
+}
+
+function NavCount({ count }: { count: number }) {
+  if (count === 0) return null;
+  return <span className="ml-auto rounded-full bg-accent-500 px-2 py-0.5 text-xs font-semibold text-white">{count}<span className="sr-only"> waiting for you</span></span>;
+}
 
 export function PortalLayout({ portal }: { portal: Portal }) {
   const { user, profile, memberships, setCurrentTenant, signOut, demo } = useAuth();
@@ -55,6 +78,7 @@ export function PortalLayout({ portal }: { portal: Portal }) {
   const navigate = useNavigate();
   const [mobileOpen, setMobileOpen] = useState(false);
   const currentMembership = memberships.find((membership) => membership.slug === tenantSlug) ?? null;
+  const contentCount = useContentCount(portal, currentMembership?.tenant_id);
   const navigation = portal === "staff"
     ? staffNavigation
     : clientNavigation;
@@ -117,6 +141,7 @@ export function PortalLayout({ portal }: { portal: Portal }) {
             >
               <Icon aria-hidden="true" className="h-[17px] w-[17px]" />
               {label}
+              {(path === "content" || path === "approvals") && <NavCount count={contentCount} />}
             </NavLink>
           ))}
         </nav>
@@ -150,6 +175,7 @@ export function PortalLayout({ portal }: { portal: Portal }) {
               {navigation.map(({ label, path, icon: Icon }) => (
                 <NavLink key={label} end={!path} to={path ? `${root}/${path}` : root} onClick={() => setMobileOpen(false)} className={({ isActive }) => cn("flex items-center gap-3 rounded-lg px-3 py-3 text-sm", isActive ? "bg-white/[0.1] font-medium text-white" : "text-slate-400 hover:bg-white/[0.06] hover:text-white")}>
                   <Icon aria-hidden="true" className="h-4 w-4" /> {label}
+                  {(path === "content" || path === "approvals") && <NavCount count={contentCount} />}
                 </NavLink>
               ))}
             </nav>

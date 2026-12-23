@@ -45,6 +45,7 @@ SELECT results_eq(
         ('begin_privileged_action(uuid,text,uuid)'),
         ('change_member_role(uuid,uuid,text)'),
         ('deactivate_member(uuid,uuid)'),
+        ('delete_content(uuid)'),
         ('get_campaign_performance(uuid,date,date,uuid)'),
         ('get_daily_performance(uuid,date,date,uuid)'),
         ('get_my_context()'),
@@ -52,10 +53,14 @@ SELECT results_eq(
         ('get_tenant_members(uuid)'),
         ('get_tenant_sync_status(uuid)'),
         ('is_tenant_member(uuid)'),
+        ('recall_content(uuid)'),
+        ('review_content(uuid,text,text)'),
         ('revoke_invitation(uuid)'),
         ('save_audit_run(uuid,jsonb,jsonb)'),
+        ('save_content_draft(uuid,uuid,text,jsonb)'),
         ('set_ad_account_sync(uuid,uuid[])'),
-        ('set_audit_run_status(uuid,text,text)') $$,
+        ('set_audit_run_status(uuid,text,text)'),
+        ('submit_content(uuid)') $$,
     'authenticated can execute exactly the approved public functions');
 
 -- Private helpers callable by authenticated (needed inside RLS policies).
@@ -64,9 +69,11 @@ SELECT results_eq(
        WHERE nspname = 'private' AND has_function_privilege('authenticated', oid, 'EXECUTE')
        ORDER BY 1 $$,
     $$ VALUES
+        ('private.can_read_content_object(text)'),
         ('private.can_read_report_object(text)'),
         ('private.can_read_tenant_object(text)'),
         ('private.can_view_profile(uuid)'),
+        ('private.content_object_locked(text)'),
         ('private.has_tenant_role(uuid,text)'),
         ('private.is_listed_platform_admin()'),
         ('private.is_platform_admin()'),

@@ -146,3 +146,14 @@ readable only by `service_role`.
 | `upsert_discovered_ad_accounts` | service_role + bound `oauth.connect` action | OAuth account discovery. |
 | `claim_sync_job`, `ingest_ad_account_data`, `complete_sync_job`, `enqueue_scheduled_sync_jobs`, `set_connection_status` | service_role | Sync worker. |
 | storage `reports: members read shared report files` | members | Replaces the folder-wide read; uses `private.can_read_report_object`. |
+
+## Content approvals (20261223090000)
+
+| Object | Access | Purpose |
+|---|---|---|
+| `content_items` | aal2 staff read all; members read once a version was sent | One reel, post, carousel, script or description and its status (draft -> in_review -> approved / changes_requested). |
+| `content_versions` | aal2 staff read all; members read submitted versions | What was sent. Frozen once submitted; a recall gives the version a new id so a stale page cannot approve it. |
+| `content_reviews` | staff and members read | The client's decision, exactly one per version. |
+| `save_content_draft`, `submit_content`, `recall_content`, `delete_content` | aal2 staff | The only way staff write content. |
+| `review_content` | tenant manager, admin or owner | Approve or request changes on the version being viewed. Staff cannot approve for a client. |
+| storage `content` | staff upload; members read files of versions sent to them | No overwrite; files of submitted versions cannot be deleted. |

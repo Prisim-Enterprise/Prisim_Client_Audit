@@ -24,6 +24,11 @@ const CampaignsPage = lazy(() => import("../pages/client/ClientPages").then((mod
 const ClientAuditsPage = lazy(() => import("../pages/client/ClientPages").then((module) => ({ default: module.ClientAuditsPage })));
 const ClientAuditDetailPage = lazy(() => import("../pages/client/ClientPages").then((module) => ({ default: module.ClientAuditDetailPage })));
 const ClientReportsPage = lazy(() => import("../pages/client/ClientPages").then((module) => ({ default: module.ClientReportsPage })));
+const ContentPage = lazy(() => import("../pages/admin/ContentPages").then((module) => ({ default: module.ContentPage })));
+const ContentEditorPage = lazy(() => import("../pages/admin/ContentPages").then((module) => ({ default: module.ContentEditorPage })));
+const StaffContentDetailPage = lazy(() => import("../pages/admin/ContentPages").then((module) => ({ default: module.StaffContentDetailPage })));
+const ApprovalsPage = lazy(() => import("../pages/client/ApprovalPages").then((module) => ({ default: module.ApprovalsPage })));
+const ApprovalDetailPage = lazy(() => import("../pages/client/ApprovalPages").then((module) => ({ default: module.ApprovalDetailPage })));
 const OAuthCallbackPage = lazy(() => import("../pages/OAuthCallbackPage").then((module) => ({ default: module.OAuthCallbackPage })));
 const PrivacyPolicyPage = lazy(() => import("../pages/PrivacyPolicyPage").then((module) => ({ default: module.PrivacyPolicyPage })));
 const TermsOfServicePage = lazy(() => import("../pages/TermsOfServicePage").then((module) => ({ default: module.TermsOfServicePage })));
@@ -59,12 +64,18 @@ export function App() {
                 <Route path="audits" element={<AuditsPage />} />
                 <Route path="audits/:auditId" element={<AuditReviewPage />} />
                 <Route path="reports" element={<ReportsPage />} />
+                <Route path="content" element={<ContentPage />} />
+                <Route path="content/new" element={<ContentEditorPage />} />
+                <Route path="content/:itemId" element={<StaffContentDetailPage />} />
+                <Route path="content/:itemId/edit" element={<ContentEditorPage />} />
                 <Route path="activity" element={<ActivityPage />} />
               </Route>
             </Route>
             <Route path="/app/:tenantSlug" element={<ClientAccessGate />}>
               <Route element={<PortalLayout portal="client" />}>
                 <Route index element={<ClientDashboard />} />
+                <Route path="approvals" element={<ApprovalsPage />} />
+                <Route path="approvals/:itemId" element={<ApprovalDetailPage />} />
                 <Route path="accounts" element={<AdAccountsPage />} />
                 <Route path="campaigns" element={<CampaignsPage />} />
                 <Route path="audits" element={<ClientAuditsPage />} />

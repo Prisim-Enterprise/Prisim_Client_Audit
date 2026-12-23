@@ -262,7 +262,65 @@ export type OAuthCompletion = {
   warning: string | null;
 };
 
-export type RealtimeTable = "sync_jobs" | "ad_accounts" | "audit_runs" | "reports";
+export type ContentType = "reel" | "post" | "carousel" | "script" | "description";
+export type ContentStatus = "draft" | "in_review" | "changes_requested" | "approved";
+export type ContentDecision = "approved" | "changes_requested";
+
+export type ContentMedia = { path: string; name: string; mime: string; size: number };
+
+export type ContentVersion = {
+  id: string;
+  version_no: number;
+  title: string;
+  /** Caption of a reel/post/carousel, or the text of a script/description. */
+  body: string | null;
+  /** Message from PRISIM to the client. */
+  note: string | null;
+  link_url: string | null;
+  due_date: string | null;
+  media: ContentMedia[];
+  /** Null while it is an unsent staff draft. */
+  submitted_at: string | null;
+  created_at: string;
+};
+
+export type ContentReview = {
+  id: string;
+  version_id: string;
+  decision: ContentDecision;
+  comment: string | null;
+  reviewer_name: string;
+  created_at: string;
+};
+
+export type ContentItem = {
+  id: string;
+  tenant_id: string;
+  content_type: ContentType;
+  status: ContentStatus;
+  created_at: string;
+  updated_at: string;
+  versions: ContentVersion[];
+  reviews: ContentReview[];
+};
+
+export type SaveContentInput = {
+  tenantId: string;
+  /** Omit to create a new item. */
+  itemId?: string;
+  type: ContentType;
+  title: string;
+  body: string;
+  note: string;
+  linkUrl: string;
+  dueDate: string;
+  /** In display order: files already stored, and new files to upload. */
+  media: Array<ContentMedia | File>;
+  /** Stored files this save drops; removed unless a sent version uses them. */
+  removed?: ContentMedia[];
+};
+
+export type RealtimeTable = "sync_jobs" | "ad_accounts" | "audit_runs" | "reports" | "content_items";
 
 export interface PortalApi {
   readonly mode: "live" | "demo";
@@ -314,6 +372,20 @@ export interface PortalApi {
   setReportVisibility(reportId: string, visibility: ReportVisibility): Promise<void>;
   deleteReport(report: Report): Promise<void>;
   downloadReport(report: Report): Promise<void>;
+
+  // Content approvals
+  /** Clients receive only what has been sent to them. */
+  listContent(tenantId?: string): Promise<ContentItem[]>;
+  getContent(itemId: string): Promise<ContentItem | null>;
+  /** Saves the staff draft (uploading new files) and returns the item id. */
+  saveContent(input: SaveContentInput): Promise<string>;
+  submitContent(itemId: string): Promise<void>;
+  recallContent(itemId: string): Promise<void>;
+  deleteContent(item: ContentItem): Promise<void>;
+  /** Client decision, bound to the exact version on screen. */
+  reviewContent(versionId: string, decision: ContentDecision, comment?: string): Promise<void>;
+  /** Temporary private URLs by storage path. */
+  getContentUrls(paths: string[]): Promise<Record<string, string>>;
 
   // Activity
   listActivity(tenantId?: string): Promise<ActivityEntry[]>;

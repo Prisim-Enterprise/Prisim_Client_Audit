@@ -1,11 +1,13 @@
 import { useQuery } from "@tanstack/react-query";
-import { AlertTriangle, ArrowUpRight, Building2, ClipboardCheck, FileText, Link2, RefreshCw } from "lucide-react";
+import { AlertTriangle, ArrowUpRight, Building2, CheckCheck, ClipboardCheck, FileText, Link2, RefreshCw } from "lucide-react";
 import { Link } from "react-router-dom";
 import { ProviderBadge, StatusBadge } from "../../components/ui/Badge";
 import { EmptyState, ErrorState, PageHeader, QueryView, SectionCard, StatTile } from "../../components/ui/States";
 import { LoadingState } from "../../components/ui/LoadingState";
 import { useAuth } from "../../context/AuthProvider";
 import { AuditRunTable, RunAuditButton } from "../../features/audits/AuditComponents";
+import { ContentList } from "../../features/content/ContentViews";
+import { sortByStatus } from "../../features/content/model";
 import { relativeTime } from "../../lib/analytics";
 import { queryKeys, useApi, useRealtime } from "../../lib/api/ApiProvider";
 
@@ -21,6 +23,9 @@ export function StaffDashboard() {
   const jobs = useQuery({ queryKey: queryKeys.syncJobs(), queryFn: () => api.listSyncJobs() });
   const connections = useQuery({ queryKey: queryKeys.connections(), queryFn: () => api.listConnections() });
 
+  const content = useQuery({ queryKey: queryKeys.content(), queryFn: () => api.listContent() });
+
+  const openContent = sortByStatus(content.data ?? [], ["changes_requested", "in_review"]);
   const awaitingReview = (runs.data ?? []).filter((run) => run.status === "draft" || run.status === "in_review");
   const attention = (connections.data ?? []).filter((connection) => connection.status === "expired" || connection.status === "error");
   const tenantName = new Map((tenants.data ?? []).map((tenant) => [tenant.id, tenant.business_name]));
@@ -59,15 +64,26 @@ export function StaffDashboard() {
       )}
 
       <div className="grid gap-5 xl:grid-cols-[1.5fr_1fr]">
-        <SectionCard
-          title="Awaiting review"
-          description="Draft and in-review audits are not visible to clients."
-          actions={<Link to="/admin/audits" className="inline-flex items-center gap-1 text-sm font-medium text-accent-700">All audits <ArrowUpRight aria-hidden="true" className="h-4 w-4" /></Link>}
-        >
-          <QueryView query={runs} isEmpty={() => awaitingReview.length === 0} empty={<EmptyState icon={<ClipboardCheck />} title="Nothing to review" description="Run an audit for a client to create a draft." />}>
-            {() => <AuditRunTable runs={awaitingReview.slice(0, 8)} tenants={tenants.data} linkTo={(run) => `/admin/audits/${run.id}`} />}
-          </QueryView>
-        </SectionCard>
+        <div className="min-w-0 space-y-5">
+          <SectionCard
+            title="Awaiting review"
+            description="Draft and in-review audits are not visible to clients."
+            actions={<Link to="/admin/audits" className="inline-flex items-center gap-1 text-sm font-medium text-accent-700">All audits <ArrowUpRight aria-hidden="true" className="h-4 w-4" /></Link>}
+          >
+            <QueryView query={runs} isEmpty={() => awaitingReview.length === 0} empty={<EmptyState icon={<ClipboardCheck />} title="Nothing to review" description="Run an audit for a client to create a draft." />}>
+              {() => <AuditRunTable runs={awaitingReview.slice(0, 8)} tenants={tenants.data} linkTo={(run) => `/admin/audits/${run.id}`} />}
+            </QueryView>
+          </SectionCard>
+          <SectionCard
+            title="Content approvals"
+            description="Client change requests first, then content awaiting a decision."
+            actions={<Link to="/admin/content" className="inline-flex items-center gap-1 text-sm font-medium text-accent-700">All content <ArrowUpRight aria-hidden="true" className="h-4 w-4" /></Link>}
+          >
+            <QueryView query={content} isEmpty={() => openContent.length === 0} empty={<EmptyState icon={<CheckCheck />} title="Nothing open with clients" description="Content you send for approval appears here." />}>
+              {() => <ContentList items={openContent.slice(0, 5)} tenants={tenants.data ?? []} linkTo={(item) => `/admin/content/${item.id}`} />}
+            </QueryView>
+          </SectionCard>
+        </div>
 
         <div className="space-y-5">
           <SectionCard title="Needs attention">

@@ -25,6 +25,17 @@ const SAFE_DATABASE_MESSAGES = [
   /^Audit cannot move from \w+ to \w+$/,
   /^Invitation is not pending$/,
   /^Account does not belong to this connection$/,
+  /^Recall this content before editing it$/,
+  /^Approved content cannot be changed$/,
+  /^Save a new version before sending it for approval$/,
+  /^Only content awaiting approval can be recalled$/,
+  /^Only drafts can be deleted$/,
+  /^Describe the changes you need$/,
+  /^This content has changed\. Reload to see the latest version$/,
+  /^A reel needs one video or a link to it$/,
+  /^A post needs exactly one image or video$/,
+  /^A carousel needs at least two slides$/,
+  /^Write the text before sending it for approval$/,
   /^Too many (requests|invitations), try again later$/,
 ];
 
@@ -33,7 +44,7 @@ export function databaseError(error: PostgrestLike | null | undefined, fallback 
   const message = error?.message ?? "";
   if (code === "PGRST202" || code === "42883") {
     return new ApiError(
-      "This feature needs the pending database migrations (20261105120000, 20261111100000). Ask the project owner to apply them.",
+      "This feature needs the pending database migrations (20261105120000 onwards). Ask the project owner to apply them.",
       "migration_required",
     );
   }

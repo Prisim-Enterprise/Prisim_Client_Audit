@@ -59,6 +59,7 @@ function DemoAuth({ children }: PropsWithChildren) {
     createDemoApi({
       actorId: () => (personaRef.current ? PERSONAS[personaRef.current].user.id : DEMO_USERS.staff.id),
       actorEmail: () => (personaRef.current ? PERSONAS[personaRef.current].user.email : DEMO_USERS.staff.email),
+      actorName: () => (personaRef.current ? PERSONAS[personaRef.current].user.name : DEMO_USERS.staff.name),
     })
   );
 
