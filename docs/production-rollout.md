@@ -4,7 +4,8 @@ Everything below changes the hosted project, so each step needs explicit
 owner approval. **Nothing here has been run.** The authoritative procedure for
 the database apply (preflights, backups, restore rehearsal) is
 [deployment-checklist.md](deployment-checklist.md); this page lists what the
-audit platform adds to it.
+audit platform adds to it. To launch content approvals, start at
+[content-approvals-launch.md](content-approvals-launch.md).
 
 ## 1. Why login stops at "Account access unavailable"
 
@@ -52,7 +53,7 @@ SELECT to_regclass('public.audit_runs'), to_regclass('public.audit_findings');
 Apply (after written approval, as in checklist F1):
 
 ```bash
-npx supabase db push --remote --dry-run   # must list exactly the three files above
+npx supabase db push --remote --dry-run   # must list exactly the pending files above, nothing else
 npx supabase db push --remote
 ```
 
@@ -67,8 +68,10 @@ SELECT policyname FROM pg_policies WHERE schemaname = 'storage' AND tablename = 
 
 Expected storage policies: `reports: members read shared report files`,
 `reports: platform admins upload`, `reports: platform admins update`,
-`reports: platform admins delete`. Remove any other policy on
-`storage.objects` (checklist F2).
+`reports: platform admins delete`, and from content approvals
+`content: read own sent files`, `content: platform admins upload`,
+`content: platform admins delete unsent files`. Review any other policy on
+`storage.objects` with the owner before removing it (checklist F2).
 
 ## 4. First platform admin
 

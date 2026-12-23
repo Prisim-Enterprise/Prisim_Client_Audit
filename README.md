@@ -53,6 +53,7 @@ for the limits that implies.
 │   ├── architecture.md       System design, request flows, roles
 │   ├── database-schema.md    Tables, relationships, RLS matrix
 │   ├── deployment-checklist.md  Authoritative hosted deployment and go-live procedure
+│   ├── content-approvals-launch.md  Steps to launch content approvals
 │   ├── production-rollout.md  What the audit platform adds to the rollout, secrets, approvals
 │   ├── edge-function-contract.md  Mandatory rules for Edge Functions
 │   └── security.md           Threat model, secrets, operational rules

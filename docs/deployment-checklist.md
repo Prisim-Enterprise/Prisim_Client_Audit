@@ -101,7 +101,7 @@ Dashboard menu names change over time. Find each setting by name.
 |---|---|
 | Storage → `reports` bucket | Private, 20 MiB, PDF/CSV/XLSX. The migration forces this even if the bucket exists; re-check after deploy. |
 | Storage → other buckets | None, or private with reviewed policies |
-| Storage → policies on `storage.objects` | None except the four `reports: …` policies that 0002 creates. Remove dashboard-template policies such as "Allow all authenticated users"; they are OR'ed with ours. |
+| Storage → policies on `storage.objects` | None except the four `reports: …` policies that 0002 creates and the three `content: …` policies from `20261223090000_content_approvals.sql`. Remove dashboard-template policies such as "Allow all authenticated users"; they are OR'ed with ours. |
 | Data API → exposed schemas | `public`, `graphql_public` only. **Never `private` or `vault`.** |
 | Data API → max rows | 1000 |
 | API keys → `service_role` / secret key | Only in Edge Function secrets ([security.md](security.md), "Service-role key and Vault boundary") |
@@ -418,7 +418,7 @@ SELECT check_name, ok FROM (VALUES
   ('service_role cannot write audit_logs',   NOT has_table_privilege('service_role', 'public.audit_logs', 'INSERT,UPDATE,DELETE,TRUNCATE')),
   ('token_hash not readable by API',         NOT has_column_privilege('authenticated', 'public.tenant_invitations', 'token_hash', 'SELECT')),
   ('reports bucket private + 20 MiB',        COALESCE((SELECT NOT public AND file_size_limit = 20971520 FROM storage.buckets WHERE id = 'reports'), FALSE)),
-  ('only reports: storage policies',         NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'storage' AND tablename = 'objects' AND policyname NOT LIKE 'reports:%')),
+  ('only reports:/content: storage policies', NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'storage' AND tablename = 'objects' AND policyname NOT LIKE 'reports:%' AND policyname NOT LIKE 'content:%')),
   ('last-owner trigger present',             EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'protect_last_owner' AND tgrelid = 'public.tenant_memberships'::regclass)),
   ('audit append-only triggers present',     (SELECT count(*) = 2 FROM pg_trigger WHERE tgrelid = 'public.audit_logs'::regclass AND tgname IN ('audit_logs_append_only','audit_logs_no_truncate'))),
   ('profile triggers on auth.users',         (SELECT count(*) = 2 FROM pg_trigger WHERE tgrelid = 'auth.users'::regclass AND tgname IN ('on_auth_user_created','on_auth_user_email_changed'))),
