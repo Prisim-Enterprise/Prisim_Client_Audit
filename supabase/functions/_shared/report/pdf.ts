@@ -342,10 +342,7 @@ function drawCover(writer: Writer) {
     writer.y -= height + 4;
   }
 
-  const counts = data.findings.reduce<Record<string, number>>((acc, finding) => {
-    acc[finding.severity] = (acc[finding.severity] ?? 0) + 1;
-    return acc;
-  }, {});
+  const counts = severityCounts(data.findings);
   writer.y = Math.min(writer.y - 8, centerY - 150);
   let x = MARGIN;
   for (const severity of ["critical", "high", "medium", "low"] as const) {
@@ -638,6 +635,16 @@ function decorate(writer: Writer) {
       });
     }
   });
+}
+
+/** Findings per severity as shown on the cover. Dismissed findings are not in the report, so they are not counted. */
+export function severityCounts(findings: Array<{ severity: string; status: string }>): Record<string, number> {
+  const counts: Record<string, number> = {};
+  for (const finding of findings) {
+    if (finding.status === "dismissed") continue;
+    counts[finding.severity] = (counts[finding.severity] ?? 0) + 1;
+  }
+  return counts;
 }
 
 export async function buildAuditReportPdf(data: ReportData): Promise<Uint8Array> {

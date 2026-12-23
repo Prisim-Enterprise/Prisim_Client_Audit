@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { base64UrlEncode, pkceChallenge, pkceVerifier, signState, verifyState, type OAuthStatePayload } from "@functions/_shared/oauth-state.ts";
-import { buildAuditReportPdf, type ReportData } from "@functions/_shared/report/pdf.ts";
+import { buildAuditReportPdf, type ReportData, severityCounts } from "@functions/_shared/report/pdf.ts";
 import { toReportData } from "@functions/_shared/report/data.ts";
 import { PDFDocument } from "pdf-lib";
 import { describe, expect, it } from "vitest";
@@ -55,6 +55,14 @@ describe("PDF report", () => {
     expect(doc.getPageCount()).toBeGreaterThanOrEqual(5);
     expect(doc.getTitle()).toContain("Test Clinic");
     expect(bytes.byteLength).toBeLessThan(20 * 1024 * 1024);
+  });
+
+  it("does not count dismissed findings on the cover", () => {
+    const data = reportData();
+    // 14 findings cycle through the five severities; the fifth (info) is dismissed.
+    expect(severityCounts(data.findings)).toEqual({ critical: 3, high: 3, medium: 3, low: 3, info: 1 });
+    const onlyMedium = [{ severity: "high", status: "open" }, { severity: "medium", status: "dismissed" }];
+    expect(severityCounts(onlyMedium)).toEqual({ high: 1 });
   });
 
   it("marks synthetic demo reports in the metadata", async () => {

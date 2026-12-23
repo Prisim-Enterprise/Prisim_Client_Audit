@@ -138,6 +138,13 @@ describe("demo API rules mirror the database", () => {
     await expect(api.deleteAuditRun(published.id)).rejects.toThrow(/archive/);
 
     const draft = (await api.listAuditRuns(DEMO_TENANT_IDS.harbor))[0];
+    // An edit returns a new record, so a cached list is seen to have changed.
+    const before = await api.listFindings(draft.id);
+    await api.updateFinding(before[0].id, { status: "dismissed" });
+    const after = await api.listFindings(draft.id);
+    expect(before[0].status).toBe("open");
+    expect(after[0]).toMatchObject({ id: before[0].id, status: "dismissed" });
+    await api.updateFinding(before[0].id, { status: "open" });
     await expect(api.generateReport(draft.id, true)).rejects.toThrow(/Publish/);
     const { reportId } = await api.generateReport(draft.id, false);
     await expect(api.setReportVisibility(reportId, "client")).rejects.toThrow(/Publish/);

@@ -662,7 +662,9 @@ export function createDemoApi(options: { actorId: () => string; actorEmail: () =
       if (!finding) throw new ApiError("Finding not found.", "not_found");
       const run = state.runs.find((item) => item.id === finding.audit_run_id);
       if (run && (run.status === "published" || run.status === "archived")) throw new ApiError("Findings of a published audit are immutable", "42501");
-      Object.assign(finding, patch);
+      // Replace the record: React Query keeps the previous result when a refetch
+      // is deep-equal, so editing it in place would hide the change from the page.
+      state.findings[state.findings.indexOf(finding)] = { ...finding, ...patch };
     },
 
     async setAuditStatus(auditRunId, status, summary) {
