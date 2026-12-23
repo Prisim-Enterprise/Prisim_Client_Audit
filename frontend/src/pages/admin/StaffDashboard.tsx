@@ -1,13 +1,13 @@
 import { useQuery } from "@tanstack/react-query";
-import { AlertTriangle, ArrowUpRight, Building2, CheckCheck, ClipboardCheck, FileText, Link2, RefreshCw } from "lucide-react";
+import { AlertTriangle, ArrowUpRight, Building2, CheckCheck, History, ClipboardCheck, FileText, Link2, RefreshCw } from "lucide-react";
 import { Link } from "react-router-dom";
 import { ProviderBadge, StatusBadge } from "../../components/ui/Badge";
 import { EmptyState, ErrorState, PageHeader, QueryView, SectionCard, StatTile } from "../../components/ui/States";
 import { LoadingState } from "../../components/ui/LoadingState";
 import { useAuth } from "../../context/AuthProvider";
 import { AuditRunTable, RunAuditButton } from "../../features/audits/AuditComponents";
-import { ContentList } from "../../features/content/ContentViews";
-import { sortByStatus } from "../../features/content/model";
+import { ApprovalHistory, ContentList } from "../../features/content/ContentViews";
+import { approvedItems, sortByStatus } from "../../features/content/model";
 import { relativeTime } from "../../lib/analytics";
 import { queryKeys, useApi, useRealtime } from "../../lib/api/ApiProvider";
 
@@ -25,6 +25,7 @@ export function StaffDashboard() {
 
   const content = useQuery({ queryKey: queryKeys.content(), queryFn: () => api.listContent() });
 
+  const approved = approvedItems(content.data ?? []);
   const openContent = sortByStatus(content.data ?? [], ["changes_requested", "in_review"]);
   const awaitingReview = (runs.data ?? []).filter((run) => run.status === "draft" || run.status === "in_review");
   const attention = (connections.data ?? []).filter((connection) => connection.status === "expired" || connection.status === "error");
@@ -81,6 +82,11 @@ export function StaffDashboard() {
           >
             <QueryView query={content} isEmpty={() => openContent.length === 0} empty={<EmptyState icon={<CheckCheck />} title="Nothing open with clients" description="Content you send for approval appears here." />}>
               {() => <ContentList items={openContent.slice(0, 5)} tenants={tenants.data ?? []} linkTo={(item) => `/admin/content/${item.id}`} />}
+            </QueryView>
+          </SectionCard>
+          <SectionCard title="Approval history" description="Everything clients approved, with each version and the feedback on it.">
+            <QueryView query={content} isEmpty={() => approved.length === 0} empty={<EmptyState icon={<History />} title="Nothing approved yet" description="Content clients approve is kept here." />}>
+              {() => <ApprovalHistory items={approved} tenants={tenants.data ?? []} linkTo={(item) => `/admin/content/${item.id}`} />}
             </QueryView>
           </SectionCard>
         </div>

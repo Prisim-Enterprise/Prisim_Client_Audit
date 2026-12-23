@@ -50,5 +50,21 @@ export function demoContent(): ContentItem[] {
     item(5, harbor, "description", "changes_requested", 5, [
       version(51, 1, 28, { title: "Sea-view 3BHK reel description", body: "Wake up to the sea. 3BHK homes, ready to move in." }),
     ], [{ id: id(59), version_id: id(51), decision: "changes_requested", comment: "Add the location and the starting price.", reviewer_name: "Sam (Demo Owner)", created_at: hoursAgo(5) }]),
+    item(6, northwind, "carousel", "approved", 170, [
+      version(61, 1, 220, {
+        title: "Kids' first visit carousel",
+        body: "Bringing your little one in? Here is what to expect.",
+        media: [image("kids-1.png", "First visit?", "#24344b"), image("kids-2.png", "Meet the team", "#117564")],
+      }),
+      version(62, 2, 175, {
+        title: "Kids' first visit carousel",
+        body: "Bringing your little one in? Here is what to expect, step by step.",
+        note: "Brighter cover and one more slide, as you asked.",
+        media: [image("kids-1b.png", "First visit?", "#b45309"), image("kids-2.png", "Meet the team", "#117564"), image("kids-3.png", "Pick a sticker", "#168a78")],
+      }),
+    ], [
+      { id: id(68), version_id: id(61), decision: "changes_requested", comment: "The cover feels too serious. Please make it brighter and add the sticker reward.", reviewer_name: "Rohan (Demo Owner)", created_at: hoursAgo(200) },
+      { id: id(69), version_id: id(62), decision: "approved", comment: "Love this one!", reviewer_name: "Rohan (Demo Owner)", created_at: hoursAgo(170) },
+    ]),
   ];
 }

@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, ArrowRight, Check, CheckCheck } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, CheckCheck, MessageSquareText } from "lucide-react";
 import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { toast } from "sonner";
@@ -135,6 +135,12 @@ function ApprovalDetail({ itemId }: { itemId: string }) {
                     {decision && `${decision.reviewer_name}, ${formatDateTime(decision.created_at)}. `}
                     {item.status === "changes_requested" && "PRISIM will send a new version for your approval."}
                   </Alert>
+                  {decision?.comment && (
+                    <div>
+                      <p className="text-xs font-medium text-slate-500">Feedback sent</p>
+                      <p className="mt-1 whitespace-pre-wrap break-words text-sm leading-6 text-slate-700">{decision.comment}</p>
+                    </div>
+                  )}
                   {next && canDecide && (
                     <Link to={`${workspace.base}/approvals/${next.id}`} className="inline-flex items-center gap-1.5 text-sm font-semibold text-accent-700 hover:underline">
                       Review next: {sentVersions(next)[0]?.title} <ArrowRight aria-hidden="true" className="h-4 w-4 shrink-0" />
@@ -147,22 +153,10 @@ function ApprovalDetail({ itemId }: { itemId: string }) {
                 <p className="text-sm leading-6 text-slate-600">You're viewing an older version. Show the latest version to approve it or request changes.</p>
               ) : (
                 <>
-                  <Field label="Feedback" htmlFor="review-comment" error={commentError} hint="Needed only if you request changes.">
-                    <Textarea
-                      id="review-comment"
-                      maxLength={4000}
-                      placeholder="What should we change?"
-                      value={comment}
-                      onChange={(event) => {
-                        setComment(event.target.value);
-                        setCommentError("");
-                      }}
-                    />
-                  </Field>
-                  <div className="flex flex-col gap-2">
+                  <div className="grid">
                     <ConfirmButton
                       title="Approve this content?"
-                      description={`PRISIM can publish "${latest.title}" exactly as shown. An approval can't be undone here.`}
+                      description={`PRISIM can publish "${latest.title}" exactly as shown. An approval can't be undone here.${comment.trim() ? " The feedback you typed is sent as a note, not as a change request." : ""}`}
                       confirmLabel="Approve"
                       confirmVariant="primary"
                       variant="primary"
@@ -172,18 +166,46 @@ function ApprovalDetail({ itemId }: { itemId: string }) {
                     >
                       <Check aria-hidden="true" className="h-4 w-4" /> Approve
                     </ConfirmButton>
+                  </div>
+                  <form
+                    aria-labelledby="request-changes-title"
+                    className="space-y-3 rounded-xl border border-amber-200 bg-amber-50 p-4"
+                    noValidate
+                    onSubmit={(event) => {
+                      event.preventDefault();
+                      if (comment.trim()) review.mutate({ versionId: latest.id, decision: "changes_requested" });
+                      else {
+                        setCommentError("Describe the changes you need.");
+                        document.getElementById("review-comment")?.focus();
+                      }
+                    }}
+                  >
+                    <h3 id="request-changes-title" className="flex items-center gap-2 text-sm font-semibold text-ink-950">
+                      <MessageSquareText aria-hidden="true" className="h-4 w-4 text-amber-700" /> Request changes
+                    </h3>
+                    <Field label="Your feedback" htmlFor="review-comment" error={commentError} hint="Tell us how it felt and what to change. PRISIM sees this word for word.">
+                      <Textarea
+                        id="review-comment"
+                        rows={5}
+                        maxLength={4000}
+                        placeholder="For example: the intro feels slow, and the cover should be brighter."
+                        value={comment}
+                        onChange={(event) => {
+                          setComment(event.target.value);
+                          setCommentError("");
+                        }}
+                      />
+                    </Field>
                     <Button
+                      type="submit"
                       variant="secondary"
+                      className="w-full"
                       disabled={review.isPending}
                       loading={review.isPending && review.variables?.decision === "changes_requested"}
-                      onClick={() => {
-                        if (!comment.trim()) setCommentError("Describe the changes you need.");
-                        else review.mutate({ versionId: latest.id, decision: "changes_requested" });
-                      }}
                     >
-                      Request changes
+                      Send feedback
                     </Button>
-                  </div>
+                  </form>
                 </>
               )}
             </div>

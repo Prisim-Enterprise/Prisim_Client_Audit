@@ -1,13 +1,14 @@
 import { useQuery } from "@tanstack/react-query";
-import { ChevronLeft, ChevronRight, Clapperboard, ExternalLink, FileText, GalleryHorizontal, Image as ImageIcon, Play } from "lucide-react";
+import { ArrowRight, ChevronDown, ChevronLeft, ChevronRight, Clapperboard, ExternalLink, FileText, GalleryHorizontal, Image as ImageIcon, Play } from "lucide-react";
 import { useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { Badge, type BadgeTone } from "../../components/ui/Badge";
+import { Button } from "../../components/ui/Button";
 import { formatDate, formatDateTime } from "../../lib/analytics";
 import { queryKeys, useApi } from "../../lib/api/ApiProvider";
 import type { ContentItem, ContentMedia, ContentStatus, ContentType, ContentVersion, Tenant } from "../../lib/api/types";
 import { cn } from "../../lib/utils";
-import { STATUS_LABELS, contentType, draftVersion, isVideo, newestVersion, reviewOf, sentVersions } from "./model";
+import { STATUS_LABELS, approvalOf, contentType, draftVersion, isVideo, newestVersion, reviewOf, sentVersions, versionChanges } from "./model";
 
 const STATUS_TONES: Record<ContentStatus, BadgeTone> = {
   draft: "neutral",
@@ -136,6 +137,7 @@ export function VersionHistory({ item, selectedId, onSelect }: { item: ContentIt
     <ol className="divide-y divide-slate-100">
       {versions.map((version) => {
         const review = reviewOf(item, version.id);
+        const changes = versionChanges(item, version);
         return (
           <li key={version.id}>
             <button
@@ -149,9 +151,10 @@ export function VersionHistory({ item, selectedId, onSelect }: { item: ContentIt
                 <ContentStatusBadge status={review?.decision ?? "in_review"} />
               </span>
               <span className="mt-1 block text-xs text-slate-500">Sent {formatDateTime(version.submitted_at)}</span>
+              {changes && <span className="mt-2 block text-sm text-slate-700"><span className="font-medium text-ink-950">Changed: </span>{changes.length > 0 ? changes.join(", ") : "nothing in the content"}</span>}
               {review && (
                 <>
-                  {review.comment && <span className="mt-2 block whitespace-pre-wrap break-words text-sm leading-6 text-slate-700">{review.comment}</span>}
+                  {review.comment && <span className="mt-2 block whitespace-pre-wrap break-words text-sm leading-6 text-slate-700"><span className="font-medium text-ink-950">Feedback: </span>{review.comment}</span>}
                   <span className="mt-1 block text-xs text-slate-500">{review.reviewer_name}, {formatDateTime(review.created_at)}</span>
                 </>
               )}
@@ -163,24 +166,108 @@ export function VersionHistory({ item, selectedId, onSelect }: { item: ContentIt
   );
 }
 
+/** Cover images for a list, looked up in one request. */
+function useCovers(items: ContentItem[]) {
+  const images = items.flatMap((item) => newestVersion(item)?.media.slice(0, 1) ?? []).filter((file) => !isVideo(file.mime));
+  const urls = useContentUrls(images);
+  return (item: ContentItem) => urls.data?.[newestVersion(item)?.media[0]?.path ?? ""];
+}
+
+function Cover({ type, url }: { type: ContentType; url: string | undefined }) {
+  const Icon = TYPE_ICONS[type];
+  return (
+    <span className="flex h-16 w-14 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-slate-100 text-slate-500">
+      {url ? <img src={url} alt="" className="h-full w-full object-cover" /> : <Icon aria-hidden="true" className="h-5 w-5" />}
+    </span>
+  );
+}
+
+function HistoryPanel({ item, link }: { item: ContentItem; link: string }) {
+  const versions = sentVersions(item);
+  const [selected, setSelected] = useState(versions[0]?.id);
+  const version = versions.find((entry) => entry.id === selected) ?? versions[0];
+  if (!version) return null;
+  // Wraps by the width of the tile, which differs between the two Overviews.
+  return (
+    <div className="flex flex-wrap border-t border-slate-100 bg-slate-50/60">
+      <div className="min-w-0 flex-[1_1_16rem]">
+        <VersionHistory item={item} selectedId={version.id} onSelect={setSelected} />
+      </div>
+      <div className="min-w-0 flex-[2_1_20rem] border-t border-slate-100 bg-white">
+        <div className="flex flex-wrap items-center justify-between gap-2 px-5 pt-5 sm:px-6">
+          <h3 className="text-sm font-semibold text-ink-950">Version {version.version_no}: {version.title}</h3>
+          <Link to={link} className="inline-flex items-center gap-1 text-sm font-medium text-accent-700">Open <ArrowRight aria-hidden="true" className="h-4 w-4" /></Link>
+        </div>
+        {version.note && <p className="whitespace-pre-wrap break-words px-5 pt-3 text-sm leading-6 text-slate-600 sm:px-6"><span className="font-semibold text-ink-950">From PRISIM: </span>{version.note}</p>}
+        <ContentPreview type={item.content_type} version={version} />
+      </div>
+    </div>
+  );
+}
+
+const HISTORY_ROWS = 5;
+
+/** Approved items; each opens to every version, its content and the feedback on it. */
+export function ApprovalHistory({ items, linkTo, tenants }: { items: ContentItem[]; linkTo: (item: ContentItem) => string; tenants?: Tenant[] }) {
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [showAll, setShowAll] = useState(false);
+  const shown = showAll ? items : items.slice(0, HISTORY_ROWS);
+  const names = new Map((tenants ?? []).map((tenant) => [tenant.id, tenant.business_name]));
+  const cover = useCovers(shown);
+  return (
+    <>
+      <ul className="divide-y divide-slate-100">
+        {shown.map((item) => {
+          const approval = approvalOf(item);
+          const count = sentVersions(item).length;
+          const open = openId === item.id;
+          return (
+            <li key={item.id}>
+              <button
+                type="button"
+                aria-expanded={open}
+                aria-controls={`history-${item.id}`}
+                onClick={() => setOpenId(open ? null : item.id)}
+                className="flex w-full items-center gap-4 px-5 py-4 text-left hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent-500 sm:px-6"
+              >
+                <Cover type={item.content_type} url={cover(item)} />
+                <span className="min-w-0 flex-1">
+                  <span className="block font-medium text-ink-950 sm:truncate">{newestVersion(item)?.title ?? "Untitled"}</span>
+                  <span className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
+                    <ContentTypeLabel type={item.content_type} />
+                    {tenants && <span>{names.get(item.tenant_id) ?? "Client"}</span>}
+                    <span>{count === 1 ? "1 version" : `${count} versions`}</span>
+                    {approval && <span>Approved by {approval.reviewer_name}, {formatDate(approval.created_at)}</span>}
+                  </span>
+                </span>
+                <ChevronDown aria-hidden="true" className={cn("h-5 w-5 shrink-0 text-slate-400 transition-transform", open && "rotate-180")} />
+              </button>
+              <div id={`history-${item.id}`}>{open && <HistoryPanel item={item} link={linkTo(item)} />}</div>
+            </li>
+          );
+        })}
+      </ul>
+      {items.length > HISTORY_ROWS && (
+        <div className="border-t border-slate-100 px-5 py-3 sm:px-6">
+          <Button variant="ghost" size="small" onClick={() => setShowAll(!showAll)}>{showAll ? "Show fewer" : `Show all ${items.length}`}</Button>
+        </div>
+      )}
+    </>
+  );
+}
+
 export function ContentList({ items, linkTo, tenants }: { items: ContentItem[]; linkTo: (item: ContentItem) => string; tenants?: Tenant[] }) {
   const names = new Map((tenants ?? []).map((tenant) => [tenant.id, tenant.business_name]));
-  const covers = items.flatMap((item) => newestVersion(item)?.media.slice(0, 1) ?? []);
-  const urls = useContentUrls(covers.filter((file) => !isVideo(file.mime)));
+  const cover = useCovers(items);
   return (
     <ul className="divide-y divide-slate-100">
       {items.map((item) => {
         const version = newestVersion(item);
-        const cover = version?.media[0];
-        const url = cover && !isVideo(cover.mime) ? urls.data?.[cover.path] : undefined;
-        const Icon = TYPE_ICONS[item.content_type];
         const revising = item.status === "changes_requested" && draftVersion(item);
         return (
           <li key={item.id}>
             <Link to={linkTo(item)} className="flex items-center gap-4 px-5 py-4 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent-500 sm:px-6">
-              <span className="flex h-16 w-14 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-slate-100 text-slate-500">
-                {url ? <img src={url} alt="" className="h-full w-full object-cover" /> : <Icon aria-hidden="true" className="h-5 w-5" />}
-              </span>
+              <Cover type={item.content_type} url={cover(item)} />
               <span className="flex min-w-0 flex-1 flex-col items-start gap-2 sm:flex-row sm:items-center sm:gap-4">
                 <span className="w-full min-w-0 flex-1">
                   <span className="block font-medium sm:truncate text-ink-950">{version?.title ?? "Untitled"}</span>

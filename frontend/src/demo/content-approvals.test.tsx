@@ -13,7 +13,12 @@ beforeEach(() => window.history.pushState({}, "", "/"));
 async function choose(persona: RegExp) {
   await userEvent.click(await screen.findByRole("button", { name: persona }));
 }
-const openNav = async (name: RegExp) => userEvent.click((await screen.findAllByRole("link", { name }))[0]);
+// Waits for the page itself: the Overview lists the same items, so a link found
+// too early belongs to the page being left.
+async function openNav(name: "Content" | "Approvals") {
+  await userEvent.click((await screen.findAllByRole("link", { name: new RegExp(`^${name}`) }))[0]);
+  await screen.findByRole("heading", { level: 1, name: name === "Content" ? "Content approvals" : name });
+}
 
 describe("content rules", () => {
   const image = { mime: "image/png" };
@@ -66,7 +71,7 @@ describe("content approval screens", () => {
   it("goes from staff to client, back with feedback, and to approval", async () => {
     render(<DemoRoot />);
     await choose(/PRISIM staff/);
-    await openNav(/^Content/);
+    await openNav("Content");
     await userEvent.click(await screen.findByRole("link", { name: "New content" }));
     await userEvent.click(await screen.findByRole("radio", { name: "Script" }));
     await screen.findByRole("option", { name: "Northwind Dental (Demo)" });
@@ -84,15 +89,18 @@ describe("content approval screens", () => {
     // The Overview card lists what needs a decision.
     expect(await screen.findByText("4 waiting for your approval")).toBeInTheDocument();
     await userEvent.click(await screen.findByRole("link", { name: /Braces script/ }));
-    await userEvent.click(await screen.findByRole("button", { name: "Request changes" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Send feedback" }));
     expect(await screen.findByText("Describe the changes you need.")).toBeInTheDocument();
-    await userEvent.type(screen.getByLabelText("Feedback"), "Make it shorter");
-    await userEvent.click(screen.getByRole("button", { name: "Request changes" }));
+    await userEvent.type(screen.getByLabelText("Your feedback"), "Make it shorter");
+    await userEvent.click(screen.getByRole("button", { name: "Send feedback" }));
     expect(await screen.findByText(/PRISIM will send a new version/)).toBeInTheDocument();
+    // The client keeps seeing what they sent.
+    expect(await screen.findByText("Feedback sent")).toBeInTheDocument();
+    expect(screen.getAllByText("Make it shorter").length).toBeGreaterThan(0);
     await userEvent.click(screen.getByRole("button", { name: "Sign out" }));
 
     await choose(/PRISIM staff/);
-    await openNav(/^Content/);
+    await openNav("Content");
     await userEvent.click(await screen.findByRole("link", { name: /Braces script/ }));
     expect((await screen.findAllByText("Make it shorter")).length).toBeGreaterThan(0);
     await userEvent.click(screen.getByRole("button", { name: "Revise" }));
@@ -105,18 +113,33 @@ describe("content approval screens", () => {
     await userEvent.click(screen.getByRole("button", { name: "Sign out" }));
 
     await choose(/Client owner/);
-    await openNav(/^Approvals/);
+    await openNav("Approvals");
     await userEvent.click(await screen.findByRole("link", { name: /Braces script/ }));
     await userEvent.click(await screen.findByRole("button", { name: "Approve" }));
     await userEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Approve" }));
     expect(await screen.findByText(/^Review next/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Approve" })).not.toBeInTheDocument();
+
+    // Both Overviews keep every version of it, with the feedback and what changed.
+    const checkHistory = async () => {
+      await userEvent.click(await screen.findByRole("button", { name: /Braces script.*2 versions/ }));
+      expect(screen.getByText("Make it shorter")).toBeInTheDocument();
+      expect(screen.getByText("Changed:").parentElement).toHaveTextContent("Changed: script");
+      expect(screen.getByText("Short")).toBeInTheDocument();
+      await userEvent.click(screen.getByRole("button", { name: /^Version 1/ }));
+      expect(await screen.findByText("First take")).toBeInTheDocument();
+    };
+    await userEvent.click(screen.getAllByRole("link", { name: "Overview" })[0]);
+    await checkHistory();
+    await userEvent.click(screen.getByRole("button", { name: "Sign out" }));
+    await choose(/PRISIM staff/);
+    await checkHistory();
   }, 60_000);
 
   it("lets viewers look but not decide", async () => {
     render(<DemoRoot />);
     await choose(/Client viewer/);
-    await openNav(/^Approvals/);
+    await openNav("Approvals");
     await userEvent.click(await screen.findByRole("link", { name: /Clinic tour reel/ }));
     expect(await screen.findByText(/Your workspace owner approves it/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Approve" })).not.toBeInTheDocument();

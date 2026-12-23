@@ -1,6 +1,6 @@
 import { formatMoney } from "@functions/_shared/format.ts";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowUpRight, CheckCheck, ClipboardCheck, FileText, Link2 } from "lucide-react";
+import { ArrowUpRight, CheckCheck, History, ClipboardCheck, FileText, Link2 } from "lucide-react";
 import { useMemo } from "react";
 import { Link } from "react-router-dom";
 import { TrendChart } from "../../components/charts/TrendChart";
@@ -12,8 +12,8 @@ import { useAuth } from "../../context/AuthProvider";
 import { currenciesOf, dailyTotals, formatDate, presetRange, relativeTime } from "../../lib/analytics";
 import { summarizePlatforms } from "@functions/_shared/analytics/platform.ts";
 import { PlatformSummaries } from "../../features/analytics/PlatformSummaries";
-import { ContentList } from "../../features/content/ContentViews";
-import { sortByStatus } from "../../features/content/model";
+import { ApprovalHistory, ContentList } from "../../features/content/ContentViews";
+import { approvedItems, sortByStatus } from "../../features/content/model";
 import { queryKeys, useApi, useRealtime } from "../../lib/api/ApiProvider";
 import { useWorkspace } from "./workspace";
 import { PlatformScoreRings, ScoreStatusBanner } from "../../features/audits/AuditComponents";
@@ -50,7 +50,8 @@ export function ClientDashboard() {
   });
   const content = useQuery({ queryKey: queryKeys.content(tenantId), queryFn: () => api.listContent(tenantId) });
   const toApprove = (content.data ?? []).filter((item) => item.status === "in_review").length;
-  const contentItems = sortByStatus(content.data ?? [], ["in_review", "changes_requested", "approved"]).slice(0, 4);
+  const contentItems = sortByStatus(content.data ?? [], ["in_review", "changes_requested"]).slice(0, 5);
+  const approved = approvedItems(content.data ?? []);
   const reports = useQuery({ queryKey: queryKeys.reports(tenantId), queryFn: () => api.listReports(tenantId) });
 
   // Totals are only meaningful in one currency. Check the returned rows too:
@@ -99,8 +100,14 @@ export function ClientDashboard() {
         description={toApprove > 0 ? `${toApprove} waiting for your approval` : undefined}
         actions={<Link to={`${workspace.base}/approvals`} className="inline-flex items-center gap-1 text-sm font-medium text-accent-700">All approvals <ArrowUpRight aria-hidden="true" className="h-4 w-4" /></Link>}
       >
-        <QueryView query={content} empty={<EmptyState icon={<CheckCheck />} title="No content yet" description="Reels, posts, carousels and writing from your PRISIM team appear here for your approval." />}>
+        <QueryView query={content} isEmpty={() => contentItems.length === 0} empty={<EmptyState icon={<CheckCheck />} title="Nothing to approve" description="Reels, posts, carousels and writing from your PRISIM team appear here for your approval." />}>
           {() => <ContentList items={contentItems} linkTo={(item) => `${workspace.base}/approvals/${item.id}`} />}
+        </QueryView>
+      </SectionCard>
+
+      <SectionCard title="Approval history" description="Everything you approved, with each version and the feedback on it.">
+        <QueryView query={content} isEmpty={() => approved.length === 0} empty={<EmptyState icon={<History />} title="Nothing approved yet" description="Content you approve is kept here." />}>
+          {() => <ApprovalHistory items={approved} linkTo={(item) => `${workspace.base}/approvals/${item.id}`} />}
         </QueryView>
       </SectionCard>
 

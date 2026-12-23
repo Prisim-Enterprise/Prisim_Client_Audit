@@ -42,6 +42,28 @@ export const draftVersion = (item: ContentItem) => item.versions.find((version) 
 export const newestVersion = (item: ContentItem): ContentVersion | null => newestFirst(item.versions)[0] ?? null;
 export const reviewOf = (item: ContentItem, versionId: string) => item.reviews.find((review) => review.version_id === versionId) ?? null;
 
+/** The client's approval. Final, so an item has at most one. */
+export const approvalOf = (item: ContentItem) => item.reviews.find((review) => review.decision === "approved") ?? null;
+
+/** Approved items, most recently approved first. */
+export const approvedItems = (items: ContentItem[]) =>
+  items
+    .filter((item) => item.status === "approved")
+    .sort((a, b) => (approvalOf(b)?.created_at ?? b.updated_at).localeCompare(approvalOf(a)?.created_at ?? a.updated_at));
+
+/** What differs from the version sent before this one, or null for the first version. */
+export function versionChanges(item: ContentItem, version: ContentVersion): string[] | null {
+  const previous = sentVersions(item).find((entry) => entry.version_no < version.version_no);
+  if (!previous) return null;
+  const files = (entry: ContentVersion) => entry.media.map((file) => file.path).join("\n");
+  return [
+    previous.title !== version.title && "title",
+    (previous.body ?? "") !== (version.body ?? "") && contentType(item.content_type).bodyLabel.toLowerCase(),
+    files(previous) !== files(version) && (item.content_type === "carousel" ? "slides" : "media"),
+    (previous.link_url ?? "") !== (version.link_url ?? "") && "video link",
+  ].filter((change): change is string => Boolean(change));
+}
+
 /** Items with one of the given statuses, in that status order (stable within each). */
 export const sortByStatus = (items: ContentItem[], order: ContentStatus[]) =>
   order.flatMap((status) => items.filter((item) => item.status === status));

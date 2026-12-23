@@ -26,7 +26,7 @@ To start, the maintainer can tell their agent:
 | Part | Where |
 |---|---|
 | Database | `supabase/migrations/20261223090000_content_approvals.sql` |
-| Frontend | Content (staff) and Approvals (client) pages, cards on both Overview pages |
+| Frontend | Content (staff) and Approvals (client) pages, approval and history cards on both Overview pages |
 | Security header | `frontend/vercel.json`: images and video from the Supabase project |
 | Edge Functions | No changes |
 
@@ -123,9 +123,11 @@ item cannot be deleted. The people who own the test accounts sign in themselves.
 
 1. Staff: create a reel with a small MP4, save the draft, send it.
 2. Client (owner, admin or manager): the item shows on Overview and in
-   Approvals, and the video plays. Request changes with a comment.
+   Approvals, and the video plays. Type
+   feedback under Request changes and send it.
 3. Staff: the comment shows. Revise and send version 2.
-4. Client: approve version 2. Both sides show Approved.
+4. Client: approve version 2. Both sides show Approved, and the
+   item appears under Approval history on both Overview pages with both versions.
 5. Repeat the upload with a carousel (two images) and a script (text only).
 6. A user of a different client must not see any of these items.
 7. The browser console shows no Content-Security-Policy errors.
