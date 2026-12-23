@@ -13,20 +13,33 @@ export function noDeliveryRule(options: { minKnownDays: number; highAfterDays: n
     applies(ctx) {
       const enabled = ctx.campaigns.filter(isEnabled);
       if (enabled.length === 0) return "no enabled campaigns";
-      return enabled.some((campaign) => eligibleDays(ctx, campaign).known >= options.minKnownDays) ? null : `fewer than ${options.minKnownDays} known days for enabled campaigns`;
+      const enough = enabled.some((campaign) => {
+        const days = eligibleDays(ctx, campaign);
+        return days.known + days.unproven >= options.minKnownDays;
+      });
+      return enough ? null : `fewer than ${options.minKnownDays} known days for enabled campaigns`;
     },
     run(ctx) {
       return ctx.campaigns.flatMap((campaign): Draft[] => {
         if (!isEnabled(campaign) || delivered(campaign)) return [];
         const days = eligibleDays(ctx, campaign);
-        if (days.notStarted || days.endedBefore || days.known < options.minKnownDays) return [];
-        // Verified only when the days were proven (sync with reconciled totals) and the schedule is known.
-        const verified = days.retrieved >= options.minKnownDays && days.scheduleKnown;
+        // Days considered: known for this campaign, plus days when the account
+        // has rows but nothing proves this campaign's missing rows mean zero.
+        const considered = days.known + days.unproven;
+        if (days.notStarted || days.endedBefore || considered < options.minKnownDays) return [];
+        // Verified only when enough days were proven (a sync that proves absent rows mean no delivery) and the schedule is known.
+        const proven = days.retrieved >= options.minKnownDays;
+        const verified = proven && days.scheduleKnown;
         const reasons = primaryReasons(campaign);
         const unavailable = ["campaign status history during the period"];
         if (!days.scheduleKnown) unavailable.push("campaign start and end dates");
         if (!campaign.details?.primaryStatus && options.unavailableWithoutStatus) unavailable.push(options.unavailableWithoutStatus);
-        if (days.retrieved < days.known) unavailable.push(`sync proof for ${days.known - days.retrieved} day(s) with account data`);
+        if (days.retrieved < considered) unavailable.push(`proof of zero delivery for ${considered - days.retrieved} day(s) with account data`);
+        const unprovenNote = days.unproven === 0
+          ? ""
+          : ctx.account.provider === "meta"
+          ? `On ${days.unproven} of those day(s) the account has rows but this campaign has none; Meta does not document that campaigns without delivery are omitted, so those days are not proof of zero delivery. `
+          : `On ${days.unproven} of those day(s) the account has rows but this campaign has none, and no sync proved that absent rows mean no delivery (no reconciled account totals), so those days are not proof of zero delivery. `;
         return [{
           ruleId: "structure.no_delivery",
           category: "structure",
@@ -34,9 +47,10 @@ export function noDeliveryRule(options: { minKnownDays: number; highAfterDays: n
           basis: (verified ? "verified" : "indicative") as FindingBasis,
           campaign,
           scoringGroup: "structure.delivery",
-          title: `"${campaign.name}" is enabled but delivered no impressions`,
+          title: proven ? `"${campaign.name}" is enabled but delivered no impressions` : `"${campaign.name}" is enabled but has no recorded delivery`,
           description:
-            `No impressions or spend were recorded for this campaign on ${days.known} known day(s) of the period (${days.retrieved} proven by a reconciled sync). ` +
+            `No impressions or spend were recorded for this campaign on ${considered} day(s) of the period with account data (${days.retrieved} proven by a reconciled sync). ` +
+            unprovenNote +
             `Its status is ${statusNote(campaign)}. ` +
             (days.scheduleKnown
               ? `It is scheduled from ${days.start}${days.end ? ` to ${days.end}` : ""}.`
@@ -46,8 +60,9 @@ export function noDeliveryRule(options: { minKnownDays: number; highAfterDays: n
           observed: {
             impressions: 0,
             spend: 0,
-            known_days: days.known,
+            known_days: considered,
             proven_days: days.retrieved,
+            unproven_days: days.unproven,
             status_at_sync: campaign.status,
             primary_status: campaign.details?.primaryStatus ?? null,
             primary_status_reasons: reasons,

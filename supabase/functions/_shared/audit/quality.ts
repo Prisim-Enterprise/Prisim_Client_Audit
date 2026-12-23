@@ -3,9 +3,12 @@
 // platform, which days have metric rows, whether the numbers agree with each
 // other, and how far the result can be trusted.
 //
-// Key distinction: a day inside a successful sync window without metric rows
-// is a day with no reported delivery (Google and Meta omit rows without
-// activity). A day outside every successful window is missing data, never zero.
+// Key distinction: a day without metric rows is zero delivery only when a
+// sync proved it (every page read, every row stored, account totals
+// reconciled, and a platform that documents omitting all-zero rows: Google).
+// A Meta day without rows, or any day outside every successful window, is
+// unknown, never zero. The same holds per campaign: a campaign without a row
+// on a day when the account has rows is proven idle only on zeroProvenDays.
 
 import { addDays, daysBetweenInclusive, round } from "../format.ts";
 import type {
@@ -64,6 +67,12 @@ export type AccountQuality = {
   coverage: AccountCoverage;
   /** Per-date state for the audit period. */
   days: Map<string, "rows" | "zero" | "unverified" | "rows_unverified" | "missing">;
+  /**
+   * Period days covered by a sync that proved absent rows mean no delivery,
+   * whether or not the account has rows that day. Only on these days is a
+   * campaign without a row known to have delivered nothing.
+   */
+  zeroProvenDays: Set<string>;
   issues: DataIssue[];
   confidence: number;
   level: ConfidenceLevel;
@@ -375,6 +384,7 @@ export function assessAccount(input: AuditInput, account: AuditAccount, generate
     account,
     coverage,
     days,
+    zeroProvenDays: zeroProven,
     issues,
     confidence,
     level: confidenceLevel(confidence, hasData),

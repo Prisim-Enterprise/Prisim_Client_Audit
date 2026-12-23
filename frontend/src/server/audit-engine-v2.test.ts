@@ -644,6 +644,53 @@ describe("budgets and status", () => {
   });
 });
 
+describe("per-campaign zero delivery", () => {
+  const idle: CampaignSpec = { id: "idle", day: () => null };
+  const cap = (result: ReturnType<typeof runAudit>) => result.kpis.scoring?.accounts[0].cap ?? null;
+
+  it("Meta: an enabled campaign without rows beside delivering campaigns is never proven idle", () => {
+    for (const reconciliation of ["matched", "unverified", "mismatch"] as const) {
+      const { result } = audit({
+        accounts: [{ account: metaAccount, campaigns: [{ id: "m1" }, { id: "m2" }, idle] }],
+        syncRuns: [syncRun(META, { zeroDaysVerified: false, reconciliation })],
+      });
+      const finding = find(result, "structure.no_delivery");
+      expect(finding).toMatchObject({ basis: "indicative", severity: "medium" });
+      expect(finding?.title).toContain("has no recorded delivery");
+      expect(finding?.evidence.observed).toMatchObject({ known_days: 30, proven_days: 0, unproven_days: 30 });
+      expect(finding?.description).toMatch(/Meta does not document/);
+      expect(finding?.evidence.unavailable).toContain("proof of zero delivery for 30 day(s) with account data");
+      expect(cap(result)?.ruleId).not.toBe("structure.no_delivery");
+    }
+  });
+
+  it("Google: the same campaign is verified idle only when the sync proved zero-row omission", () => {
+    const campaigns: CampaignSpec[] = [{ id: "g1" }, { id: "g2" }, idle];
+    const proven = audit({ accounts: [{ account: googleAccount, campaigns }] }).result;
+    expect(find(proven, "structure.no_delivery")).toMatchObject({ basis: "verified", severity: "high" });
+    expect(find(proven, "structure.no_delivery")?.evidence.observed).toMatchObject({ known_days: 30, proven_days: 30, unproven_days: 0 });
+
+    const unproven = audit({
+      accounts: [{ account: googleAccount, campaigns }],
+      syncRuns: [syncRun(GOOGLE, { zeroDaysVerified: false, reconciliation: "unverified" })],
+    }).result;
+    const finding = find(unproven, "structure.no_delivery");
+    expect(finding).toMatchObject({ basis: "indicative", severity: "medium" });
+    expect(finding?.evidence.observed).toMatchObject({ proven_days: 0, unproven_days: 30 });
+    expect(finding?.description).toMatch(/no reconciled account totals/);
+  });
+
+  it("Meta: underspend averages over the campaign's own days, not days it has no row for", () => {
+    // Spends its full budget on 10 days and has no row on the other 20.
+    const burst: CampaignSpec = { id: "burst", dailyBudget: 400, day: (index) => (index < 10 ? {} : null) };
+    const { result } = audit({
+      accounts: [{ account: metaAccount, campaigns: [{ id: "m1" }, { id: "m2" }, burst] }],
+      syncRuns: [syncRun(META, { zeroDaysVerified: false })],
+    });
+    expect(result.findings.filter((finding) => finding.ruleId === "budget.underspend" && finding.evidence.campaign === "burst")).toHaveLength(0);
+  });
+});
+
 describe("Meta", () => {
   it("learning-limited findings come from ad set learning status with the optimization goal", () => {
     const { result } = audit({

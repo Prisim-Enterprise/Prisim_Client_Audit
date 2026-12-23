@@ -134,26 +134,62 @@ export function median(values: number[]) {
   return sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
 }
 
+const rowDatesCache = new WeakMap<CampaignDailyRow[], Map<string, Set<string>>>();
+
+/** Dates on which the campaign has its own metric row; null when campaign/day rows were not provided. */
+function campaignRowDates(ctx: Pick<RuleContext, "campaignDaily">, campaign: AuditCampaign): Set<string> | null {
+  if (!ctx.campaignDaily) return null;
+  let index = rowDatesCache.get(ctx.campaignDaily);
+  if (!index) {
+    index = new Map();
+    for (const row of ctx.campaignDaily) {
+      const dates = index.get(row.campaignId) ?? new Set<string>();
+      dates.add(row.date);
+      index.set(row.campaignId, dates);
+    }
+    rowDatesCache.set(ctx.campaignDaily, index);
+  }
+  return index.get(campaign.id) ?? new Set();
+}
+
 /**
- * Period days the campaign could have run (from its start/end, when reported)
- * that are known for the account. "Known" excludes missing and unverified
- * days; "retrieved" counts days covered by a successful sync with rows or with
- * proven zero delivery.
+ * Period days the campaign could have run (from its start/end, when reported),
+ * judged for this campaign, not for the account as a whole:
+ *   known     - the campaign has its own row, or a sync proved that a campaign
+ *               without a row delivered nothing that day
+ *   retrieved - the known days that are backed by a successful sync
+ *   unproven  - the account has rows but this campaign has none, and no sync
+ *               proved that absent rows mean no delivery (always the case on
+ *               Meta). These days are unknown for the campaign, never zero.
+ * Without campaign/day rows, a delivering campaign is assumed to have a row on
+ * every day the account has rows; a campaign without delivery has none.
  */
-export function eligibleDays(ctx: Pick<RuleContext, "quality" | "period">, campaign: AuditCampaign) {
+export function eligibleDays(ctx: Pick<RuleContext, "quality" | "period" | "campaignDaily">, campaign: AuditCampaign) {
   const start = dateOnly(campaign.details?.start);
   const end = dateOnly(campaign.details?.end);
+  const ownDates = campaignRowDates(ctx, campaign);
   let known = 0;
   let retrieved = 0;
+  let unproven = 0;
   for (const [date, state] of ctx.quality.days) {
     if (start && date < start) continue;
     if (end && date > end) continue;
-    if (state === "rows" || state === "zero" || state === "rows_unverified") known += 1;
-    if (state === "rows" || state === "zero") retrieved += 1;
+    if (state === "missing" || state === "unverified") continue;
+    const ownRow = ownDates ? ownDates.has(date) : state !== "zero" && delivered(campaign);
+    if (ownRow) {
+      known += 1;
+      if (state === "rows") retrieved += 1;
+    } else if (state === "zero" || ctx.quality.zeroProvenDays.has(date)) {
+      known += 1;
+      retrieved += 1;
+    } else {
+      unproven += 1;
+    }
   }
   return {
     known,
     retrieved,
+    unproven,
     start,
     end,
     scheduleKnown: Boolean(start),
