@@ -153,6 +153,55 @@ SELECT throws_ok($$ SELECT public.submit_content(pg_temp.item()) $$, '23514', 'A
 SELECT lives_ok($$ SELECT public.save_content_draft('a1300000-0000-4000-8000-000000000000', pg_temp.item(), 'reel', '{"title":"Reel","link_url":"https://drive.example/x"}') $$, 'reel link saved');
 SELECT lives_ok($$ SELECT public.submit_content(pg_temp.item()) $$, 'a linked reel can be sent');
 
+-- A change request on each file type is answered with a replacement file.
+-- The old file stays with version 1; the new one is hidden until it is sent.
+CREATE FUNCTION pg_temp.file(p_name TEXT, p_mime TEXT) RETURNS JSONB LANGUAGE sql AS $$
+    SELECT jsonb_build_object('path', 'b1300000-0000-4000-8000-000000000000/' || p_name, 'name', p_name, 'mime', p_mime, 'size', 10) $$;
+CREATE FUNCTION pg_temp.can_see(p_name TEXT) RETURNS BOOLEAN LANGUAGE sql AS $$
+    SELECT EXISTS (SELECT 1 FROM storage.objects WHERE bucket_id = 'content' AND name = 'b1300000-0000-4000-8000-000000000000/' || p_name) $$;
+CREATE FUNCTION pg_temp.swap_file(p_type TEXT, p_before JSONB, p_after JSONB, p_old TEXT, p_new TEXT) RETURNS SETOF TEXT LANGUAGE plpgsql AS $$
+DECLARE
+    c_tenant CONSTANT UUID := 'b1300000-0000-4000-8000-000000000000';
+    c_staff CONSTANT TEXT := '{"sub":"00000000-0000-4000-8000-0000000013ad","role":"authenticated","aal":"aal2"}';
+    c_owner CONSTANT TEXT := '{"sub":"00000000-0000-4000-8000-0000000013b1","role":"authenticated"}';
+    v_deleted INTEGER;
+BEGIN
+    PERFORM set_config('request.jwt.claims', c_staff, TRUE);
+    INSERT INTO storage.objects (bucket_id, name)
+    SELECT 'content', f ->> 'path' FROM jsonb_array_elements(p_before) f;
+    PERFORM set_config('t.item', public.save_content_draft(c_tenant, NULL, p_type, jsonb_build_object('title', p_type, 'media', p_before))::TEXT, TRUE);
+    PERFORM public.submit_content(pg_temp.item());
+
+    PERFORM set_config('request.jwt.claims', c_owner, TRUE);
+    PERFORM public.review_content(pg_temp.ver(), 'changes_requested', 'New file please');
+
+    PERFORM set_config('request.jwt.claims', c_staff, TRUE);
+    INSERT INTO storage.objects (bucket_id, name) VALUES ('content', c_tenant || '/' || p_new);
+    PERFORM public.save_content_draft(c_tenant, pg_temp.item(), p_type, jsonb_build_object('title', p_type, 'media', p_after));
+    -- The app tries to remove files that a revision no longer uses.
+    DELETE FROM storage.objects WHERE name = c_tenant || '/' || p_old;
+    GET DIAGNOSTICS v_deleted = ROW_COUNT;
+    RETURN NEXT is(v_deleted, 0, p_type || ': the replaced file is kept for version 1');
+
+    PERFORM set_config('request.jwt.claims', c_owner, TRUE);
+    RETURN NEXT ok(NOT pg_temp.can_see(p_new), p_type || ': the new file is hidden until it is sent');
+    PERFORM set_config('request.jwt.claims', c_staff, TRUE);
+    PERFORM public.submit_content(pg_temp.item());
+
+    PERFORM set_config('request.jwt.claims', c_owner, TRUE);
+    RETURN NEXT ok(pg_temp.can_see(p_new) AND pg_temp.can_see(p_old), p_type || ': the client can open the new and the old file');
+    RETURN NEXT is((SELECT media FROM public.content_versions WHERE id = pg_temp.ver()), p_after, p_type || ': version 2 has the new file');
+    RETURN NEXT is((SELECT media FROM public.content_versions WHERE item_id = pg_temp.item() AND version_no = 1), p_before, p_type || ': version 1 is unchanged');
+    PERFORM public.review_content(pg_temp.ver(), 'approved');
+    RETURN NEXT is((SELECT status FROM public.content_items WHERE id = pg_temp.item()), 'approved', p_type || ': the new version is approved');
+END;
+$$;
+SELECT pg_temp.swap_file('reel', jsonb_build_array(pg_temp.file('r1.mp4', 'video/mp4')), jsonb_build_array(pg_temp.file('r2.mp4', 'video/mp4')), 'r1.mp4', 'r2.mp4');
+SELECT pg_temp.swap_file('post', jsonb_build_array(pg_temp.file('p1.png', 'image/png')), jsonb_build_array(pg_temp.file('p2.png', 'image/png')), 'p1.png', 'p2.png');
+SELECT pg_temp.swap_file('carousel',
+    jsonb_build_array(pg_temp.file('c1.png', 'image/png'), pg_temp.file('c2.png', 'image/png'), pg_temp.file('c3.png', 'image/png')),
+    jsonb_build_array(pg_temp.file('c1.png', 'image/png'), pg_temp.file('c4.png', 'image/png'), pg_temp.file('c3.png', 'image/png')), 'c2.png', 'c4.png');
+
 RESET ROLE;
 SELECT * FROM finish();
 ROLLBACK;

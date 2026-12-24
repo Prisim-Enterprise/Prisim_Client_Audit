@@ -1,12 +1,19 @@
-import { cleanup, configure, render, screen, within } from "@testing-library/react";
+import { cleanup, configure, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { contentProblem } from "../features/content/model";
 import { createDemoApi } from "./demo-api";
 import { DemoRoot } from "./DemoRoot";
 import { DEMO_TENANT_IDS, DEMO_USERS } from "./fixtures";
 
 configure({ asyncUtilTimeout: 5000 });
+const objectUrls = { createObjectURL: URL.createObjectURL, revokeObjectURL: URL.revokeObjectURL };
+beforeAll(() => {
+  // jsdom has no object URLs. Naming them after the file shows which one is on screen.
+  URL.createObjectURL = (file) => `blob:${(file as File).name}`;
+  URL.revokeObjectURL = () => undefined;
+});
+afterAll(() => Object.assign(URL, objectUrls));
 afterEach(cleanup);
 beforeEach(() => window.history.pushState({}, "", "/"));
 
@@ -135,6 +142,76 @@ describe("content approval screens", () => {
     await choose(/PRISIM staff/);
     await checkHistory();
   }, 60_000);
+
+  const shownFiles = () => [...document.querySelectorAll("main video, main img")]
+    .map((media) => media.getAttribute("src") ?? "").filter((src) => src.startsWith("blob:")).map((src) => src.slice(5));
+  const video = (name: string) => new File(["x"], name, { type: "video/mp4" });
+  const image = (name: string) => new File(["x"], name, { type: "image/png" });
+  it.each([
+    { type: "Reel", field: "Video", first: [video("old.mp4")], replace: "Video", update: video("new.mp4"), after: ["new.mp4"], changed: "media" },
+    { type: "Post", field: "Image or video", first: [image("old.png")], replace: "Image or video", update: image("new.png"), after: ["new.png"], changed: "media" },
+    { type: "Carousel", field: "Slides", first: [image("a.png"), image("b.png"), image("c.png")], replace: "Replace slide 2", update: image("b2.png"), after: ["a.png", "b2.png", "c.png"], changed: "slides" },
+  ])("replaces the file of a $type the client wants changed", async ({ type, field, first, replace, update, after, changed }) => {
+    render(<DemoRoot />);
+    await choose(/PRISIM staff/);
+    await openNav("Content");
+    await userEvent.click(await screen.findByRole("link", { name: "New content" }));
+    await userEvent.click(await screen.findByRole("radio", { name: type }));
+    await screen.findByRole("option", { name: "Northwind Dental (Demo)" });
+    await userEvent.selectOptions(screen.getByLabelText("Client"), DEMO_TENANT_IDS.northwind);
+    await userEvent.type(screen.getByLabelText("Title"), "File swap");
+    await userEvent.upload(screen.getByLabelText(field), first);
+    await userEvent.click(screen.getByRole("button", { name: "Send for approval" }));
+    await screen.findByRole("button", { name: "Recall" });
+    await userEvent.click(screen.getByRole("button", { name: "Sign out" }));
+
+    await choose(/Client owner/);
+    await openNav("Approvals");
+    await userEvent.click(await screen.findByRole("link", { name: /File swap/ }));
+    await userEvent.type(await screen.findByLabelText("Your feedback"), "Please update the file");
+    await waitFor(() => expect(shownFiles()).toEqual(first.map((file) => file.name)));
+    await userEvent.click(screen.getByRole("button", { name: "Send feedback" }));
+    await screen.findByText("Feedback sent");
+    await userEvent.click(screen.getByRole("button", { name: "Sign out" }));
+
+    await choose(/PRISIM staff/);
+    await openNav("Content");
+    await userEvent.click(await screen.findByRole("link", { name: /File swap/ }));
+    await userEvent.click(await screen.findByRole("button", { name: "Revise" }));
+    await userEvent.upload(await screen.findByLabelText(replace), update);
+    await userEvent.click(screen.getByRole("button", { name: "Send for approval" }));
+    await screen.findByRole("button", { name: "Recall" });
+    await userEvent.click(screen.getByRole("button", { name: "Sign out" }));
+
+    // The client gets the new file; version 1 keeps the old one.
+    await choose(/Client owner/);
+    await openNav("Approvals");
+    await userEvent.click(await screen.findByRole("link", { name: /File swap/ }));
+    await screen.findByRole("button", { name: "Approve" });
+    await waitFor(() => expect(shownFiles()).toEqual(after));
+    expect(screen.getByText("Changed:").parentElement).toHaveTextContent(`Changed: ${changed}`);
+    await userEvent.click(screen.getByRole("button", { name: /^Version 1/ }));
+    await waitFor(() => expect(shownFiles()).toEqual(first.map((file) => file.name)));
+  }, 60_000);
+
+  it("does not send a reel with both an old link and a new video", async () => {
+    render(<DemoRoot />);
+    await choose(/PRISIM staff/);
+    await openNav("Content");
+    await userEvent.click(await screen.findByRole("link", { name: "New content" }));
+    await userEvent.click(await screen.findByRole("radio", { name: "Reel" }));
+    await screen.findByRole("option", { name: "Northwind Dental (Demo)" });
+    await userEvent.selectOptions(screen.getByLabelText("Client"), DEMO_TENANT_IDS.northwind);
+    await userEvent.type(screen.getByLabelText("Title"), "Linked reel");
+    const link = screen.getByLabelText("Or a link to the video");
+    await userEvent.type(link, "https://x.example/reel");
+    await userEvent.upload(screen.getByLabelText("Video"), video("new.mp4"));
+    await userEvent.click(screen.getByRole("button", { name: "Send for approval" }));
+    expect(await screen.findByText(/not both/)).toBeInTheDocument();
+    await userEvent.clear(link);
+    await userEvent.click(screen.getByRole("button", { name: "Send for approval" }));
+    expect(await screen.findByRole("button", { name: "Recall" })).toBeInTheDocument();
+  }, 30_000);
 
   it("lets viewers look but not decide", async () => {
     render(<DemoRoot />);

@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, ArrowRight, Pencil, Plus, Send, Trash2, Undo2, Upload, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Pencil, Plus, Replace, Send, Trash2, Undo2, Upload, X } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
@@ -328,6 +328,8 @@ function ContentEditor({ item }: { item?: ContentItem }) {
     if (!tenantId) found.client = "Choose a client.";
     if (!title.trim()) found.title = "Enter a title.";
     if (link && !/^https:\/\/\S+$/.test(link)) found.link = "Enter a link that starts with https://";
+    // Otherwise a revision could show the client the old video next to the new one.
+    if (link && files.length > 0) found.link = "Use the uploaded video or a link, not both. Remove the one you don't need.";
     if (sendNow) {
       const problem = contentProblem(type, {
         body,
@@ -340,7 +342,7 @@ function ContentEditor({ item }: { item?: ContentItem }) {
     if (Object.keys(found).length === 0) save.mutate(sendNow);
   };
 
-  const addFiles = (picked: File[]) => {
+  const addFiles = (picked: File[], replaceIndex?: number) => {
     const rejected: string[] = [];
     const accepted = picked.filter((file) => {
       if (!acceptedTypes(type).includes(file.type)) rejected.push(`${file.name}: this file type isn't supported.`);
@@ -348,7 +350,11 @@ function ContentEditor({ item }: { item?: ContentItem }) {
       else return true;
       return false;
     });
-    const next = single ? (accepted.length > 0 ? accepted.slice(0, 1) : media) : [...media, ...accepted];
+    const next = accepted.length === 0
+      ? media
+      : single
+        ? accepted.slice(0, 1)
+        : replaceIndex === undefined ? [...media, ...accepted] : media.map((file, index) => (index === replaceIndex ? accepted[0] : file));
     if (next.length > MAX_FILES) rejected.push(`A carousel can have up to ${MAX_FILES} slides.`);
     setMedia(next.slice(0, MAX_FILES));
     setErrors((current) => ({ ...current, media: rejected.join(" ") }));
@@ -434,7 +440,8 @@ function MediaField({ type, single, media, error, onAdd, onChange }: {
   single: boolean;
   media: MediaEntry[];
   error?: string;
-  onAdd: (files: File[]) => void;
+  /** With an index, the picked file takes the place of that slide. */
+  onAdd: (files: File[], replaceIndex?: number) => void;
   onChange: (media: MediaEntry[]) => void;
 }) {
   const fileUrls = useFileUrls(media);
@@ -469,7 +476,24 @@ function MediaField({ type, single, media, error, onAdd, onChange }: {
                       <button type="button" className={iconButton} disabled={index === media.length - 1} onClick={() => move(index, 1)} aria-label={`Move slide ${index + 1} later`}><ArrowRight aria-hidden="true" className="h-4 w-4" /></button>
                     </span>
                   )}
-                  <button type="button" className={iconButton} onClick={() => onChange(media.filter((_, position) => position !== index))} aria-label={`Remove ${file.name}`}><X aria-hidden="true" className="h-4 w-4" /></button>
+                  <span className="flex items-center">
+                    {!single && (
+                      <label title="Replace this slide" className="cursor-pointer rounded-md p-1.5 text-slate-600 hover:bg-slate-100 focus-within:ring-2 focus-within:ring-accent-500">
+                        <Replace aria-hidden="true" className="h-4 w-4" />
+                        <input
+                          type="file"
+                          className="sr-only"
+                          aria-label={`Replace slide ${index + 1}`}
+                          accept={acceptedTypes(type).join(",")}
+                          onChange={(event) => {
+                            onAdd([...(event.target.files ?? [])], index);
+                            event.target.value = "";
+                          }}
+                        />
+                      </label>
+                    )}
+                    <button type="button" className={iconButton} onClick={() => onChange(media.filter((_, position) => position !== index))} aria-label={`Remove ${file.name}`}><X aria-hidden="true" className="h-4 w-4" /></button>
+                  </span>
                 </div>
               </li>
             );
