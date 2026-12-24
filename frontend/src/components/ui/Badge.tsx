@@ -1,21 +1,22 @@
 import type { ReactNode } from "react";
 import { cn } from "../../lib/utils";
 
+/** Soft tag: tinted background, text in the same hue. */
 const tones = {
-  neutral: "border-slate-200 bg-slate-50 text-slate-700",
-  success: "border-emerald-200 bg-emerald-50 text-emerald-800",
-  warning: "border-amber-200 bg-amber-50 text-amber-800",
-  danger: "border-rose-200 bg-rose-50 text-rose-800",
-  info: "border-sky-200 bg-sky-50 text-sky-800",
-  accent: "border-accent-100 bg-accent-50 text-accent-700",
-  dark: "border-ink-900 bg-ink-950 text-white",
+  neutral: "bg-slate-100 text-slate-700 ring-slate-500/15",
+  success: "bg-emerald-50 text-emerald-700 ring-emerald-600/15",
+  warning: "bg-amber-50 text-amber-700 ring-amber-600/20",
+  danger: "bg-rose-50 text-rose-700 ring-rose-600/15",
+  info: "bg-sky-50 text-sky-700 ring-sky-600/15",
+  accent: "bg-accent-50 text-accent-700 ring-accent-600/15",
+  dark: "bg-ink-950 text-white ring-ink-950",
 };
 
 export type BadgeTone = keyof typeof tones;
 
 export function Badge({ tone = "neutral", children, className }: { tone?: BadgeTone; children: ReactNode; className?: string }) {
   return (
-    <span className={cn("inline-flex items-center gap-1 whitespace-nowrap rounded-full border px-2.5 py-0.5 text-xs font-medium", tones[tone], className)}>
+    <span className={cn("inline-flex items-center gap-1 whitespace-nowrap rounded-md px-2 py-0.5 text-xs font-medium ring-1 ring-inset", tones[tone], className)}>
       {children}
     </span>
   );
@@ -61,26 +62,43 @@ const STATUS_LABELS: Record<string, string> = {
   backfill: "Backfill",
 };
 
+/** Status pill: white, outlined, with a dot and text in the status colour. */
+const STATUS_TEXT: Record<BadgeTone, string> = {
+  neutral: "text-slate-600",
+  success: "text-emerald-700",
+  warning: "text-amber-700",
+  danger: "text-rose-700",
+  info: "text-sky-700",
+  accent: "text-accent-700",
+  dark: "text-ink-950",
+};
+
 export function statusLabel(status: string) {
   return STATUS_LABELS[status] ?? status.replace(/_/g, " ").replace(/^\w/, (char) => char.toUpperCase());
 }
 
 export function StatusBadge({ status, className }: { status: string | null | undefined; className?: string }) {
-  const value = status ?? "unknown";
-  return <Badge tone={STATUS_TONES[value.toLowerCase()] ?? "neutral"} className={className}>{statusLabel(value.toLowerCase())}</Badge>;
+  const value = (status ?? "unknown").toLowerCase();
+  const tone = STATUS_TONES[value] ?? "neutral";
+  return (
+    <span className={cn("inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-slate-200 bg-white px-2.5 py-0.5 text-xs font-medium", STATUS_TEXT[tone], className)}>
+      <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-current" />
+      {statusLabel(value)}
+    </span>
+  );
 }
 
 const SEVERITY_STYLES: Record<string, string> = {
-  critical: "border-rose-300 bg-rose-600 text-white",
-  high: "border-orange-200 bg-orange-50 text-orange-800",
-  medium: "border-amber-200 bg-amber-50 text-amber-800",
-  low: "border-sky-200 bg-sky-50 text-sky-800",
-  info: "border-slate-200 bg-slate-50 text-slate-600",
+  critical: "bg-rose-600 text-white ring-rose-600",
+  high: "bg-orange-50 text-orange-700 ring-orange-600/20",
+  medium: "bg-amber-50 text-amber-700 ring-amber-600/20",
+  low: "bg-sky-50 text-sky-700 ring-sky-600/15",
+  info: "bg-slate-100 text-slate-600 ring-slate-500/15",
 };
 
 export function SeverityBadge({ severity }: { severity: string }) {
   return (
-    <span className={cn("inline-flex items-center rounded-md border px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide", SEVERITY_STYLES[severity] ?? SEVERITY_STYLES.info)}>
+    <span className={cn("inline-flex items-center rounded-md px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide ring-1 ring-inset", SEVERITY_STYLES[severity] ?? SEVERITY_STYLES.info)}>
       {severity}
     </span>
   );
@@ -88,8 +106,8 @@ export function SeverityBadge({ severity }: { severity: string }) {
 
 export function ProviderBadge({ provider }: { provider: string }) {
   return (
-    <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600">
-      <span aria-hidden="true" className={cn("h-2 w-2 rounded-full", provider === "meta" ? "bg-[#1877f2]" : "bg-[#34a853]")} />
+    <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs font-medium text-slate-600">
+      <span aria-hidden="true" className={cn("h-2 w-2 shrink-0 rounded-full", provider === "meta" ? "bg-[#1877f2]" : "bg-[#34a853]")} />
       {provider === "meta" ? "Meta Ads" : provider === "google" ? "Google Ads" : provider}
     </span>
   );

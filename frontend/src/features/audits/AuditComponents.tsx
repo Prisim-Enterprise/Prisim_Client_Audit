@@ -1,6 +1,7 @@
 import { formatMoney, formatMultiple, formatNumber, formatPercent } from "@functions/_shared/format.ts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowUpRight, ClipboardCheck, Lightbulb, Play } from "lucide-react";
+import { MetricRow, MetricTile, plural } from "../../components/dashboard/Dashboard";
 import { useMemo, useState, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
@@ -194,13 +195,13 @@ export function AuditOverview({ run }: { run: AuditRun }) {
       <div className="grid gap-5 lg:grid-cols-[320px_1fr]">
         <div className="space-y-5">
           <Card className="flex flex-col items-center p-6">
-            <p className="self-start text-xs font-semibold uppercase tracking-[0.14em] text-slate-400">Account health by platform</p>
+            <p className="self-start text-[13px] font-medium text-slate-500">Account health by platform</p>
             <div className="mt-4"><PlatformScoreRings run={run} /></div>
             {providers.length > 1 && <p className="mt-3 text-center text-xs text-slate-500">Google Ads and Meta Ads are scored separately and not combined.</p>}
           </Card>
           {quality && (
             <Card className="p-5">
-              <p className="text-xs font-semibold uppercase tracking-[0.14em] text-slate-400">Data confidence (not a performance score)</p>
+              <p className="text-[13px] font-medium text-slate-500">Data confidence (not a performance score)</p>
               <div className="mt-2 flex items-baseline gap-2">
                 <span className="text-2xl font-semibold text-ink-950">{Math.round(quality.confidence)}</span>
                 <span className="text-xs text-slate-400">/ 100</span>
@@ -218,7 +219,7 @@ export function AuditOverview({ run }: { run: AuditRun }) {
         <div className="space-y-5">
           {run.summary && (
             <Card className="p-5 sm:p-6">
-              <p className="text-xs font-semibold uppercase tracking-[0.14em] text-slate-400">Executive summary</p>
+              <p className="text-[13px] font-medium text-slate-500">Executive summary</p>
               <p className="mt-2 whitespace-pre-line text-sm leading-6 text-slate-700">{run.summary}</p>
             </Card>
           )}
@@ -226,7 +227,7 @@ export function AuditOverview({ run }: { run: AuditRun }) {
             const categories = categoriesFor(provider);
             return (
               <Card key={provider ?? "all"} className="space-y-4 p-5 sm:p-6">
-                {provider && <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.14em] text-slate-400"><ProviderBadge provider={provider} /> Performance</p>}
+                {provider && <p className="flex items-center gap-2 text-[13px] font-medium text-slate-500"><ProviderBadge provider={provider} /> Performance</p>}
                 {provider ? <PlatformKpis provider={provider} run={run} /> : run.kpis.totals && (
                   <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
                     <Kpi label="Spend" value={money(run.kpis.totals.spend, run.kpis.currency ?? null, 0)} />
@@ -251,8 +252,8 @@ export function AuditOverview({ run }: { run: AuditRun }) {
       {accounts.length > 0 && accounts[0].coverage && (
         <Card className="overflow-x-auto">
           <table className="w-full min-w-[760px] text-left text-sm">
-            <caption className="px-5 pt-4 text-left text-xs font-semibold uppercase tracking-[0.14em] text-slate-400">Accounts reviewed</caption>
-            <thead className="text-xs uppercase tracking-wide text-slate-500">
+            <caption className="px-5 pt-4 text-left text-[13px] font-medium text-slate-500">Accounts reviewed</caption>
+            <thead className="text-xs text-slate-600">
               <tr>
                 <th scope="col" className="px-5 py-2 font-medium">Account</th>
                 <th scope="col" className="px-3 py-2 font-medium">Known days</th>
@@ -292,8 +293,8 @@ export function AuditOverview({ run }: { run: AuditRun }) {
       {campaigns.length > 0 && (
         <Card className="overflow-x-auto">
           <table className="w-full min-w-[820px] text-left text-sm">
-            <caption className="px-5 pt-4 text-left text-xs font-semibold uppercase tracking-[0.14em] text-slate-400">Campaign performance</caption>
-            <thead className="text-xs uppercase tracking-wide text-slate-500">
+            <caption className="px-5 pt-4 text-left text-[13px] font-medium text-slate-500">Campaign performance</caption>
+            <thead className="text-xs text-slate-600">
               <tr>
                 <th scope="col" className="px-5 py-2 font-medium">Campaign</th>
                 <th scope="col" className="px-3 py-2 font-medium">Type / objective</th>
@@ -329,7 +330,7 @@ export function AuditOverview({ run }: { run: AuditRun }) {
       {(run.kpis.limitations?.length ?? 0) > 0 && (
         <Card className="p-5 sm:p-6">
           <details>
-            <summary className="cursor-pointer text-xs font-semibold uppercase tracking-[0.14em] text-slate-400">Limitations and unavailable data</summary>
+            <summary className="cursor-pointer text-[13px] font-medium text-slate-500">Limitations and unavailable data</summary>
             <ul className="mt-3 list-disc space-y-1 pl-5 text-sm text-slate-600">
               {[...(run.kpis.limitations ?? []), ...(run.kpis.metricNotes ?? [])].map((item) => <li key={item}>{item}</li>)}
             </ul>
@@ -537,6 +538,26 @@ export function FindingsList({
   );
 }
 
+/** Counts of the findings a reader can see, by priority. */
+export function FindingTiles({ findings, loading }: { findings: AuditFinding[] | undefined; loading: boolean }) {
+  const shown = (findings ?? []).filter((finding) => finding.status !== "dismissed");
+  const count = (...severities: string[]) => shown.filter((finding) => severities.includes(finding.severity)).length;
+  const urgent = count("critical", "high");
+  const resolved = shown.filter((finding) => finding.status === "resolved").length;
+  return (
+    <MetricRow label="Finding figures">
+      <MetricTile
+        label="High-priority findings"
+        value={loading ? "–" : urgent}
+        trend={loading ? undefined : urgent > 0 ? { label: `${count("critical")} critical`, direction: "flat", good: false } : { label: "None", direction: "flat", good: true }}
+        detail={`${count("high")} high`}
+      />
+      <MetricTile label="Other findings" value={loading ? "–" : count("medium", "low")} detail={`${count("medium")} medium · ${count("low")} low`} />
+      <MetricTile label="Resolved" value={loading ? "–" : resolved} detail={`of ${plural(shown.length, "finding")}`} />
+    </MetricRow>
+  );
+}
+
 export function AuditRunTable({
   runs,
   tenants,
@@ -550,7 +571,7 @@ export function AuditRunTable({
   return (
     <div className="overflow-x-auto">
       <table className="w-full min-w-[720px] text-left text-sm">
-        <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
+        <thead className="bg-slate-50 text-xs text-slate-600">
           <tr>
             <th scope="col" className="px-5 py-3 font-medium">Audit</th>
             {tenants && <th scope="col" className="px-3 py-3 font-medium">Client</th>}

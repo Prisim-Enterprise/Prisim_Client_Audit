@@ -19,6 +19,7 @@ import { EmptyState, ErrorState, SectionCard } from "../../components/ui/States"
 import { currenciesOf, presetRange, RANGE_PRESETS, type RangePreset } from "../../lib/analytics";
 import { queryKeys, useApi } from "../../lib/api/ApiProvider";
 import type { AdAccount, CampaignPerformance } from "../../lib/api/types";
+import { FilterSelect, SearchInput } from "../../components/dashboard/Dashboard";
 import { PlatformSummaries } from "./PlatformSummaries";
 
 type SortKey = "spend" | "results" | "cost_per_result" | "ctr" | "roas";
@@ -31,6 +32,7 @@ export function PerformancePanel({ tenantId, accounts, compact = false }: { tena
   const [accountId, setAccountId] = useState<string>(mixedCurrency ? accounts[0]?.id ?? "" : "");
   const [metric, setMetric] = useState<DailyMetric>("spend");
   const [sort, setSort] = useState<SortKey>("spend");
+  const [search, setSearch] = useState("");
   const range = useMemo(() => presetRange(Number(preset)), [preset]);
   const selectedAccount = accounts.find((account) => account.id === accountId);
   const currency = selectedAccount?.currency ?? (mixedCurrency ? null : currencies[0] ?? null);
@@ -61,27 +63,22 @@ export function PerformancePanel({ tenantId, accounts, compact = false }: { tena
   const sorted = [...campaigns]
     .filter((campaign) => campaign.spend > 0 || campaign.impressions > 0)
     .sort((a, b) => compareCampaigns(a, b, sort));
+  const term = search.trim().toLowerCase();
+  const shownCampaigns = sorted.filter((campaign) => !term || (campaign.campaign_name ?? campaign.external_campaign_id).toLowerCase().includes(term) || (campaign.account_name ?? "").toLowerCase().includes(term));
 
   const filters = (
     <div className="flex flex-wrap gap-2">
-      <div className="w-44">
-        <label className="sr-only" htmlFor={`range-${tenantId}`}>Date range</label>
-        <Select id={`range-${tenantId}`} value={preset} onChange={(event) => setPreset(event.target.value as RangePreset)}>
-          {RANGE_PRESETS.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
-        </Select>
-      </div>
+      <FilterSelect label="Period" value={preset} onChange={(value) => setPreset(value as RangePreset)} options={RANGE_PRESETS.map((item) => ({ value: item.value, label: item.label }))} />
       {accounts.length > 1 && (
-        <div className="w-64">
-          <label className="sr-only" htmlFor={`account-${tenantId}`}>Ad account</label>
-          <Select id={`account-${tenantId}`} value={accountId} onChange={(event) => setAccountId(event.target.value)}>
-            {!mixedCurrency && <option value="">All ad accounts</option>}
-            {accounts.map((account) => (
-              <option key={account.id} value={account.id}>
-                {account.account_name ?? account.external_account_id} ({account.provider === "meta" ? "Meta" : "Google"})
-              </option>
-            ))}
-          </Select>
-        </div>
+        <FilterSelect
+          label="Account"
+          value={accountId || "all"}
+          onChange={(value) => setAccountId(value === "all" ? "" : value)}
+          options={[
+            ...(mixedCurrency ? [] : [{ value: "all", label: "All" }]),
+            ...accounts.map((account) => ({ value: account.id, label: `${account.account_name ?? account.external_account_id} (${account.provider === "meta" ? "Meta" : "Google"})` })),
+          ]}
+        />
       )}
     </div>
   );
@@ -120,7 +117,7 @@ export function PerformancePanel({ tenantId, accounts, compact = false }: { tena
             <SectionCard
               title="Daily trend"
               actions={
-                <div className="w-full sm:w-auto">
+                <div className="w-full min-w-0 max-w-full sm:w-auto">
                   <Tabs
                     label="Trend metric"
                     value={activeMetric}
@@ -160,20 +157,25 @@ export function PerformancePanel({ tenantId, accounts, compact = false }: { tena
           <SectionCard
             title="Campaigns"
             description={`${sorted.length} campaign${sorted.length === 1 ? "" : "s"} with delivery`}
-            actions={
-              <div className="w-48">
-                <label className="sr-only" htmlFor={`sort-${tenantId}`}>Sort campaigns</label>
-                <Select id={`sort-${tenantId}`} value={sort} onChange={(event) => setSort(event.target.value as SortKey)}>
-                  <option value="spend">Sort by spend</option>
-                  <option value="results">Sort by results</option>
-                  <option value="cost_per_result">Sort by cost / result</option>
-                  <option value="ctr">Sort by CTR (link CTR for Meta)</option>
-                  <option value="roas">Sort by ROAS</option>
-                </Select>
-              </div>
-            }
+            actions={<>
+              <SearchInput label="Search campaigns" value={search} onChange={setSearch} />
+              <FilterSelect
+                label="Sort"
+                value={sort}
+                onChange={(value) => setSort(value as SortKey)}
+                options={[
+                  { value: "spend", label: "Spend" },
+                  { value: "results", label: "Results" },
+                  { value: "cost_per_result", label: "Cost / result" },
+                  { value: "ctr", label: "CTR (link CTR for Meta)" },
+                  { value: "roas", label: "ROAS" },
+                ]}
+              />
+            </>}
           >
-            <CampaignTable campaigns={sorted} />
+            {shownCampaigns.length === 0
+              ? <EmptyState icon={<BarChart3 />} title="No campaigns match" description="Change the search." />
+              : <CampaignTable campaigns={shownCampaigns} />}
           </SectionCard>
         </>
       )}
@@ -226,7 +228,7 @@ export function CampaignTable({ campaigns }: { campaigns: CampaignPerformance[] 
   return (
     <div className="overflow-x-auto">
       <table className="w-full min-w-[920px] text-left text-sm">
-        <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
+        <thead className="bg-slate-50 text-xs text-slate-600">
           <tr>
             <th scope="col" className="px-5 py-3 font-medium">Campaign</th>
             <th scope="col" className="px-3 py-3 font-medium">Status</th>

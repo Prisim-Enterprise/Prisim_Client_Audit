@@ -3,14 +3,14 @@ import { AlertTriangle, CheckCircle2, CircleAlert, ShieldCheck } from "lucide-re
 import { cn } from "../../lib/utils";
 
 export function scoreTone(score: number) {
-  if (score >= 85) return { stroke: "#117564", text: "text-accent-700", Icon: ShieldCheck };
+  if (score >= 85) return { stroke: "#059669", text: "text-emerald-700", Icon: ShieldCheck };
   if (score >= 70) return { stroke: "#2563eb", text: "text-blue-700", Icon: CheckCircle2 };
   if (score >= 50) return { stroke: "#ca8a04", text: "text-amber-700", Icon: CircleAlert };
   return { stroke: "#be123c", text: "text-rose-700", Icon: AlertTriangle };
 }
 
 const STATUS_STYLE: Record<"scored" | "provisional" | "unscored", { label: string; className: string }> = {
-  scored: { label: "Final", className: "border-accent-200 bg-accent-50 text-accent-800" },
+  scored: { label: "Final", className: "border-emerald-200 bg-emerald-50 text-emerald-800" },
   provisional: { label: "Provisional", className: "border-amber-300 bg-amber-100 text-amber-900" },
   unscored: { label: "Not scored", className: "border-slate-200 bg-slate-100 text-slate-700" },
 };

@@ -47,7 +47,7 @@ export function ReportsTable({
   return (
     <div className="overflow-x-auto">
       <table className="w-full min-w-[680px] text-left text-sm">
-        <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
+        <thead className="bg-slate-50 text-xs text-slate-600">
           <tr>
             <th scope="col" className="px-5 py-3 font-medium">Report</th>
             {tenants && <th scope="col" className="px-3 py-3 font-medium">Client</th>}

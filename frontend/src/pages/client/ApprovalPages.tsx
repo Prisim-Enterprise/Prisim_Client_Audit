@@ -1,8 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, ArrowRight, Check, CheckCheck, MessageSquareText } from "lucide-react";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { toast } from "sonner";
+import { countByDay, FilterSelect, lastDays, MetricRow, MetricTile, SearchInput, TableCard } from "../../components/dashboard/Dashboard";
 import { Alert } from "../../components/ui/Alert";
 import { Button } from "../../components/ui/Button";
 import { ConfirmButton, Select, Tabs, Textarea } from "../../components/ui/Controls";
@@ -10,7 +11,7 @@ import { Field } from "../../components/ui/Field";
 import { LoadingState } from "../../components/ui/LoadingState";
 import { EmptyState, ErrorState, PageHeader, QueryView, SectionCard } from "../../components/ui/States";
 import { ContentList, ContentPreview, ContentStatusBadge, ContentTypeLabel, VersionHistory } from "../../features/content/ContentViews";
-import { CONTENT_GROUPS, reviewOf, sentVersions, type ContentGroup } from "../../features/content/model";
+import { CONTENT_GROUPS, approvalOf, newestVersion, reviewOf, sentVersions, type ContentGroup } from "../../features/content/model";
 import { formatDate, formatDateTime } from "../../lib/analytics";
 import { queryKeys, useApi } from "../../lib/api/ApiProvider";
 import { errorMessage } from "../../lib/api/errors";
@@ -24,42 +25,61 @@ export function ApprovalsPage() {
   const workspace = useWorkspace();
   const [stage, setStage] = useState<Stage>("in_review");
   const [group, setGroup] = useState<ContentGroup | "">("");
+  const [search, setSearch] = useState("");
   const content = useQuery({ queryKey: queryKeys.content(workspace.tenant_id), queryFn: () => api.listContent(workspace.tenant_id) });
+  const everything = content.data ?? [];
   const types = CONTENT_GROUPS.find((entry) => entry.value === group)?.types;
-  const all = (content.data ?? []).filter((item) => !types || types.includes(item.content_type));
+  const query = search.trim().toLowerCase();
+  const all = everything
+    .filter((item) => !types || types.includes(item.content_type))
+    .filter((item) => !query || (newestVersion(item)?.title ?? "").toLowerCase().includes(query));
   const visible = all.filter((item) => item.status === stage);
-  const count = (value: Stage) => all.filter((item) => item.status === value).length;
-  const empty = {
+  const count = (value: Stage, items = all) => items.filter((item) => item.status === value).length;
+  const empty = query || group ? { title: "No content matches", description: "Change the search or the filters." } : {
     in_review: { icon: <CheckCheck />, title: "You're all caught up", description: "New content from your PRISIM team appears here for your approval." },
     changes_requested: { title: "No open change requests", description: "Content you asked PRISIM to change stays here until the next version arrives." },
     approved: { title: "Nothing approved yet", description: "Content you approve is kept here." },
   }[stage];
+  // Figures cover everything, whatever the search and filters say.
+  const days = useMemo(() => lastDays(30), []);
+  const received = countByDay(days, everything.flatMap((item) => item.versions.map((version) => version.submitted_at))).map((point) => point.value);
+  const approvals = countByDay(days, everything.map((item) => approvalOf(item)?.created_at)).map((point) => point.value);
+  const due = everything
+    .filter((item) => item.status === "in_review")
+    .map((item) => newestVersion(item)?.due_date)
+    .filter((value): value is string => Boolean(value))
+    .sort()[0];
   return (
-    <div className="space-y-6">
-      <PageHeader eyebrow={workspace.business_name} title="Approvals" description="Review reels, posts, carousels and writing before they go live." />
-      <Tabs
-        label="Approval status"
-        value={stage}
-        onChange={setStage}
-        items={[
-          { value: "in_review", label: "To review", count: count("in_review") },
-          { value: "changes_requested", label: "Changes requested", count: count("changes_requested") },
-          { value: "approved", label: "Approved", count: count("approved") },
-        ]}
-      />
-      <SectionCard
+    <div className="space-y-5">
+      <PageHeader title="Approvals" description="Review reels, posts, carousels and writing before they go live." />
+      <MetricRow label="Approval figures">
+        <MetricTile label="Waiting for you" value={content.isLoading ? "–" : count("in_review", everything)} detail={due ? `Next due ${formatDate(due)}` : undefined} trend={{ label: `${received.reduce((sum, value) => sum + value, 0)} received in 30 days`, direction: "flat" }} series={received} />
+        <MetricTile label="With PRISIM for changes" value={content.isLoading ? "–" : count("changes_requested", everything)} detail="A new version comes back to you" />
+        <MetricTile label="Approved" value={content.isLoading ? "–" : count("approved", everything)} trend={{ label: `${approvals.reduce((sum, value) => sum + value, 0)} in 30 days`, direction: "flat" }} series={approvals} />
+      </MetricRow>
+      <TableCard
         title={{ in_review: "Waiting for your approval", changes_requested: "With PRISIM for changes", approved: "Approved content" }[stage]}
-        actions={(
-          <Select aria-label="Filter by type" value={group} onChange={(event) => setGroup(event.target.value as ContentGroup | "")}>
-            <option value="">All types</option>
-            {CONTENT_GROUPS.map((entry) => <option key={entry.value} value={entry.value}>{entry.label}</option>)}
-          </Select>
+        toolbar={<>
+          <SearchInput label="Search content" value={search} onChange={setSearch} />
+          <FilterSelect label="Type" value={group || "all"} onChange={(value) => setGroup(value === "all" ? "" : value as ContentGroup)} options={[{ value: "all", label: "All" }, ...CONTENT_GROUPS.map((entry) => ({ value: entry.value, label: entry.label }))]} />
+        </>}
+        tabs={(
+          <Tabs
+            label="Approval status"
+            value={stage}
+            onChange={setStage}
+            items={[
+              { value: "in_review", label: "To review", count: count("in_review") },
+              { value: "changes_requested", label: "Changes requested", count: count("changes_requested") },
+              { value: "approved", label: "Approved", count: count("approved") },
+            ]}
+          />
         )}
       >
         <QueryView query={content} isEmpty={() => visible.length === 0} empty={<EmptyState {...empty} />}>
           {() => <ContentList items={visible} linkTo={(item) => `${workspace.base}/approvals/${item.id}`} />}
         </QueryView>
-      </SectionCard>
+      </TableCard>
     </div>
   );
 }

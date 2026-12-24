@@ -1,8 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, ArrowRight, Pencil, Plus, Replace, Send, Trash2, Undo2, Upload, X } from "lucide-react";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
+import { countByDay, FilterSelect, lastDays, MetricRow, MetricTile, plural, SearchInput, TableCard } from "../../components/dashboard/Dashboard";
 import { Alert } from "../../components/ui/Alert";
 import { Button } from "../../components/ui/Button";
 import { ConfirmButton, Select, Tabs, Textarea } from "../../components/ui/Controls";
@@ -17,6 +18,7 @@ import {
   MAX_FILES,
   MAX_FILE_BYTES,
   acceptedTypes,
+  approvalOf,
   contentProblem,
   contentType,
   draftVersion,
@@ -48,17 +50,13 @@ export function ContentPage() {
   const tenants = useQuery({ queryKey: queryKeys.tenants, queryFn: () => api.listTenants() });
   const [client, setClient] = useState("");
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <PageHeader
-        eyebrow="Content"
         title="Content approvals"
         description="Send reels, posts, carousels and writing to clients, and act on their feedback."
         actions={(
           <>
-            <Select aria-label="Filter by client" value={client} onChange={(event) => setClient(event.target.value)}>
-              <option value="">All clients</option>
-              {(tenants.data ?? []).map((tenant) => <option key={tenant.id} value={tenant.id}>{tenant.business_name}</option>)}
-            </Select>
+            <FilterSelect label="Client" value={client || "all"} onChange={(value) => setClient(value === "all" ? "" : value)} options={[{ value: "all", label: "All" }, ...(tenants.data ?? []).map((tenant) => ({ value: tenant.id, label: tenant.business_name }))]} />
             <NewContentLink tenantId={client || undefined} />
           </>
         )}
@@ -83,45 +81,67 @@ export function StaffContentBoard({ tenantId, showClient = true }: { tenantId?: 
   const api = useApi();
   const [stage, setStage] = useState<Stage>("todo");
   const [group, setGroup] = useState<ContentGroup | "">("");
+  const [search, setSearch] = useState("");
   const tenants = useQuery({ queryKey: queryKeys.tenants, queryFn: () => api.listTenants(), enabled: showClient });
   const content = useQuery({ queryKey: queryKeys.content(tenantId), queryFn: () => api.listContent(tenantId) });
+  const everything = content.data ?? [];
   const types = CONTENT_GROUPS.find((entry) => entry.value === group)?.types;
-  const all = (content.data ?? []).filter((item) => !types || types.includes(item.content_type));
-  const inStage = (value: Stage) => all.filter((item) => (
+  const query = search.trim().toLowerCase();
+  const names = new Map((tenants.data ?? []).map((tenant) => [tenant.id, tenant.business_name]));
+  const all = everything
+    .filter((item) => !types || types.includes(item.content_type))
+    .filter((item) => !query || (newestVersion(item)?.title ?? "").toLowerCase().includes(query) || (names.get(item.tenant_id) ?? "").toLowerCase().includes(query));
+  const inStage = (value: Stage, items = all) => items.filter((item) => (
     value === "approved" ? item.status === "approved" : value === "waiting" ? item.status === "in_review" : item.status === "draft" || item.status === "changes_requested"
   ));
   // Client feedback first: it is what the client is waiting on.
   const visible = inStage(stage).sort((a, b) => Number(b.status === "changes_requested") - Number(a.status === "changes_requested"));
-  const empty = {
+  const empty = query || group ? { title: "No content matches", description: "Change the search or the filters." } : {
     todo: { title: "Nothing to work on", description: "Drafts and client change requests appear here." },
     waiting: { title: "Nothing is waiting on a client", description: "Content you send for approval appears here until the client decides." },
     approved: { title: "Nothing approved yet", description: "Content a client has approved appears here." },
   }[stage];
+
+  // Figures cover everything in scope, whatever the search and filters say.
+  const days = useMemo(() => lastDays(30), []);
+  const sent = countByDay(days, everything.flatMap((item) => item.versions.map((version) => version.submitted_at))).map((point) => point.value);
+  const approvals = countByDay(days, everything.map((item) => approvalOf(item)?.created_at)).map((point) => point.value);
+  const changes = everything.filter((item) => item.status === "changes_requested").length;
   return (
-    <div className="space-y-6">
-      <Tabs
-        label="Content stage"
-        value={stage}
-        onChange={setStage}
-        items={[
-          { value: "todo", label: "To do", count: inStage("todo").length },
-          { value: "waiting", label: "Awaiting client", count: inStage("waiting").length },
-          { value: "approved", label: "Approved", count: inStage("approved").length },
-        ]}
-      />
-      <SectionCard
+    <div className="space-y-5">
+      <MetricRow label="Content figures">
+        <MetricTile
+          label="To do"
+          value={content.isLoading ? "–" : inStage("todo", everything).length}
+          trend={changes > 0 ? { label: `${plural(changes, "change request")}`, direction: "flat", good: false } : undefined}
+          detail={`${plural(everything.filter((item) => item.status === "draft").length, "draft")}`}
+        />
+        <MetricTile label="Awaiting client" value={content.isLoading ? "–" : inStage("waiting", everything).length} trend={{ label: `${sent.reduce((sum, value) => sum + value, 0)} sent in 30 days`, direction: "flat" }} series={sent} />
+        <MetricTile label="Approved" value={content.isLoading ? "–" : inStage("approved", everything).length} trend={{ label: `${approvals.reduce((sum, value) => sum + value, 0)} in 30 days`, direction: "flat" }} series={approvals} />
+      </MetricRow>
+      <TableCard
         title={{ todo: "Drafts and change requests", waiting: "Awaiting client approval", approved: "Approved content" }[stage]}
-        actions={(
-          <Select aria-label="Filter by type" value={group} onChange={(event) => setGroup(event.target.value as ContentGroup | "")}>
-            <option value="">All types</option>
-            {CONTENT_GROUPS.map((entry) => <option key={entry.value} value={entry.value}>{entry.label}</option>)}
-          </Select>
+        toolbar={<>
+          <SearchInput label="Search content" value={search} onChange={setSearch} />
+          <FilterSelect label="Type" value={group || "all"} onChange={(value) => setGroup(value === "all" ? "" : value as ContentGroup)} options={[{ value: "all", label: "All" }, ...CONTENT_GROUPS.map((entry) => ({ value: entry.value, label: entry.label }))]} />
+        </>}
+        tabs={(
+          <Tabs
+            label="Content stage"
+            value={stage}
+            onChange={setStage}
+            items={[
+              { value: "todo", label: "To do", count: inStage("todo").length },
+              { value: "waiting", label: "Awaiting client", count: inStage("waiting").length },
+              { value: "approved", label: "Approved", count: inStage("approved").length },
+            ]}
+          />
         )}
       >
         <QueryView query={content} isEmpty={() => visible.length === 0} empty={<EmptyState {...empty} />}>
           {() => <ContentList items={visible} tenants={showClient ? tenants.data ?? [] : undefined} linkTo={(item) => `/admin/content/${item.id}`} />}
         </QueryView>
-      </SectionCard>
+      </TableCard>
     </div>
   );
 }

@@ -43,7 +43,7 @@ export function TrendChart({
 }) {
   const { ref, width } = useWidth<HTMLDivElement>();
   const [hover, setHover] = useState<number | null>(null);
-  const padding = { top: 12, right: 12, bottom: 26, left: 56 };
+  const padding = { top: 12, right: 12, bottom: 26, left: 68 };
   const innerWidth = width - padding.left - padding.right;
   const innerHeight = height - padding.top - padding.bottom;
 
@@ -109,12 +109,12 @@ export function TrendChart({
             </text>
           ) : null
         )}
-        {area && <path d={area} fill="#168a78" fillOpacity={0.1} />}
-        {line && <path d={line} fill="none" stroke="#117564" strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />}
+        {area && <path d={area} fill="#2563eb" fillOpacity={0.1} />}
+        {line && <path d={line} fill="none" stroke="#2563eb" strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />}
         {activeCoord && (
           <g>
             <line x1={activeCoord.x} x2={activeCoord.x} y1={padding.top} y2={baseline} stroke="#94a3b8" strokeWidth={1} />
-            {activeCoord.y !== null && <circle cx={activeCoord.x} cy={activeCoord.y} r={4.5} fill="#117564" stroke="#fff" strokeWidth={2} />}
+            {activeCoord.y !== null && <circle cx={activeCoord.x} cy={activeCoord.y} r={4.5} fill="#2563eb" stroke="#fff" strokeWidth={2} />}
           </g>
         )}
       </svg>

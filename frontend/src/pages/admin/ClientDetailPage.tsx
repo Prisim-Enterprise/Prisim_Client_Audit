@@ -13,6 +13,8 @@ import { Field } from "../../components/ui/Field";
 import { Input } from "../../components/ui/Input";
 import { LoadingState } from "../../components/ui/LoadingState";
 import { EmptyState, ErrorState, PageHeader, QueryView, SectionCard } from "../../components/ui/States";
+import { formatDateTime, relativeTime } from "../../lib/analytics";
+import { MetricRow, MetricTile, plural } from "../../components/dashboard/Dashboard";
 import { PerformancePanel } from "../../features/analytics/PerformancePanel";
 import { AuditRunTable, RunAuditButton } from "../../features/audits/AuditComponents";
 import { ConnectionsPanel } from "../../features/connections/ConnectionsPanel";
@@ -49,7 +51,7 @@ export function ClientDetailPage() {
   if (!tenant) return <EmptyState title="Client not found" action={<Link className="text-sm font-medium text-accent-700" to="/admin/clients">Back to clients</Link>} />;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <Link to="/admin/clients" className="inline-flex items-center gap-1.5 text-sm text-slate-500 hover:text-ink-950">
         <ArrowLeft aria-hidden="true" className="h-4 w-4" /> Clients
       </Link>
@@ -79,8 +81,19 @@ export function ClientDetailPage() {
 function OverviewTab({ tenant, openTab }: { tenant: Tenant; openTab: (tab: Tab) => void }) {
   const api = useApi();
   const accounts = useQuery({ queryKey: queryKeys.adAccounts(tenant.id), queryFn: () => api.listAdAccounts(tenant.id) });
+  const runs = useQuery({ queryKey: queryKeys.auditRuns(tenant.id), queryFn: () => api.listAuditRuns(tenant.id) });
+  const all = accounts.data ?? [];
+  const syncing = all.filter((account) => account.sync_enabled);
+  const lastSync = syncing.map((account) => account.last_synced_at).filter(Boolean).sort().at(-1) ?? null;
+  const published = (runs.data ?? []).filter((run) => run.status === "published").length;
+  const waiting = (runs.data ?? []).filter((run) => run.status === "draft" || run.status === "in_review").length;
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
+      <MetricRow label="Client figures">
+        <MetricTile label="Ad accounts syncing" value={accounts.isLoading ? "–" : syncing.length} detail={`of ${plural(all.length, "ad account")} connected`} />
+        <MetricTile label="Data last updated" value={accounts.isLoading ? "–" : lastSync ? relativeTime(lastSync) : "Not yet"} detail={lastSync ? formatDateTime(lastSync) : "No sync has completed"} />
+        <MetricTile label="Published audits" value={runs.isLoading ? "–" : published} trend={waiting > 0 ? { label: `${waiting} to review`, direction: "flat" } : undefined} />
+      </MetricRow>
       <OnboardingChecklist tenant={tenant} accounts={accounts.data} openTab={openTab} />
       <ProfileForm tenant={tenant} />
       <div>

@@ -9,7 +9,7 @@ import { Button } from "../../components/ui/Button";
 import { ConfirmButton, Textarea } from "../../components/ui/Controls";
 import { LoadingState } from "../../components/ui/LoadingState";
 import { EmptyState, ErrorState, PageHeader, QueryView, SectionCard } from "../../components/ui/States";
-import { AuditOverview, FindingsList } from "../../features/audits/AuditComponents";
+import { AuditOverview, FindingsList, FindingTiles } from "../../features/audits/AuditComponents";
 import { ReportsTable } from "../../features/reports/ReportsTable";
 import { formatDate, formatDateTime } from "../../lib/analytics";
 import { queryKeys, useApi, useRealtime } from "../../lib/api/ApiProvider";
@@ -64,7 +64,7 @@ export function AuditReviewPage() {
   const visibleFindings = (findings.data ?? []).filter((finding) => finding.status !== "dismissed").length;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <Link to="/admin/audits" className="inline-flex items-center gap-1.5 text-sm text-slate-500 hover:text-ink-950">
         <ArrowLeft aria-hidden="true" className="h-4 w-4" /> Audits
       </Link>
@@ -149,6 +149,7 @@ export function AuditReviewPage() {
         <Alert tone="success" title="Published">This audit is visible to the client's users and can no longer be edited.</Alert>
       ) : null}
 
+      <FindingTiles findings={findings.data} loading={findings.isLoading} />
       <AuditOverview run={run} />
 
       {editable && (

@@ -5,6 +5,7 @@ import { ConfigurationError } from "./app/ConfigurationError";
 import { Providers } from "./app/Providers";
 import { parsePublicEnv } from "./lib/env";
 import { createSupabaseBrowserClient } from "./lib/supabase";
+import "@fontsource-variable/inter";
 import "./styles.css";
 
 const rootElement = document.getElementById("root");

@@ -13,7 +13,7 @@ export const Select = forwardRef<HTMLSelectElement, SelectHTMLAttributes<HTMLSel
       <select
         ref={ref}
         className={cn(
-          "min-h-10 w-full appearance-none rounded-lg border border-slate-200 bg-white py-2 pl-3 pr-9 text-sm text-ink-950 shadow-sm outline-none transition focus:border-accent-500 focus:ring-4 focus:ring-accent-100 disabled:bg-slate-50",
+          "min-h-10 w-full appearance-none rounded-lg border border-slate-200 bg-white py-2 pl-3 pr-9 text-sm text-ink-950 shadow-sm outline-none transition focus:border-accent-500 focus:ring-2 focus:ring-accent-100 disabled:bg-slate-50",
           className,
         )}
         {...props}
@@ -33,7 +33,7 @@ export const Textarea = forwardRef<HTMLTextAreaElement, TextareaHTMLAttributes<H
     <textarea
       ref={ref}
       className={cn(
-        "min-h-24 w-full rounded-lg border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-ink-950 shadow-sm outline-none transition placeholder:text-slate-400 focus:border-accent-500 focus:ring-4 focus:ring-accent-100 disabled:bg-slate-50",
+        "min-h-24 w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm text-ink-950 shadow-sm outline-none transition placeholder:text-slate-400 focus:border-accent-500 focus:ring-2 focus:ring-accent-100 disabled:bg-slate-50",
         className,
       )}
       {...props}
@@ -62,12 +62,12 @@ export function Tabs<T extends string>({
           aria-selected={value === item.value}
           onClick={() => onChange(item.value)}
           className={cn(
-            "-mb-px flex items-center gap-2 whitespace-nowrap border-b-2 px-3 py-2.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500",
-            value === item.value ? "border-accent-600 text-accent-700" : "border-transparent text-slate-500 hover:text-ink-950",
+            "-mb-px flex items-center gap-2 whitespace-nowrap border-b-2 px-3 py-2.5 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500",
+            value === item.value ? "border-accent-600 font-semibold text-ink-950" : "border-transparent font-medium text-slate-500 hover:text-ink-950",
           )}
         >
           {item.label}
-          {item.count !== undefined && <span className="rounded-full bg-slate-100 px-1.5 text-xs text-slate-600">{item.count}</span>}
+          {item.count !== undefined && <span className="rounded-md border border-slate-200 bg-white px-1.5 text-xs font-medium tabular-nums text-slate-600">{item.count}</span>}
         </button>
       ))}
     </div>

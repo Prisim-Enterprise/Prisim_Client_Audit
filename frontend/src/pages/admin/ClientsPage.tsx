@@ -1,14 +1,14 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowUpRight, Building2, Plus, Search } from "lucide-react";
+import { ArrowUpRight, Building2, Plus } from "lucide-react";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { Link, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { z } from "zod";
-import { StatusBadge } from "../../components/ui/Badge";
+import { FilterSelect, linkButton, MetricRow, MetricTile, plural, SearchInput, TableCard } from "../../components/dashboard/Dashboard";
+import { StatusBadge, statusLabel } from "../../components/ui/Badge";
 import { Button } from "../../components/ui/Button";
-import { Card } from "../../components/ui/Card";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "../../components/ui/Dialog";
 import { Field } from "../../components/ui/Field";
 import { Input } from "../../components/ui/Input";
@@ -37,9 +37,13 @@ export const tenantSchema = z.object({
 
 type TenantFormInput = z.input<typeof tenantSchema>;
 
+const DAY = 86_400_000;
+
 export function ClientsPage() {
   const api = useApi();
   const [search, setSearch] = useState("");
+  const [status, setStatus] = useState("all");
+  const [industry, setIndustry] = useState("all");
   const tenants = useQuery({ queryKey: queryKeys.tenants, queryFn: () => api.listTenants() });
   const runs = useQuery({ queryKey: queryKeys.auditRuns(), queryFn: () => api.listAuditRuns() });
   // Latest published audit per client. Scores are shown per platform; an
@@ -48,26 +52,44 @@ export function ClientsPage() {
   for (const run of runs.data ?? []) {
     if (run.status === "published" && !latestRun.has(run.tenant_id)) latestRun.set(run.tenant_id, run);
   }
+  const all = tenants.data ?? [];
+  const now = Date.now();
+  // Clients on the books at the end of each of the last twelve weeks.
+  const growth = Array.from({ length: 12 }, (_, index) => all.filter((tenant) => new Date(tenant.created_at).getTime() <= now - (11 - index) * 7 * DAY).length);
+  const added = all.filter((tenant) => now - new Date(tenant.created_at).getTime() < 30 * DAY).length;
+  const active = all.filter((tenant) => tenant.status === "active").length;
+  const audited = all.filter((tenant) => latestRun.has(tenant.id)).length;
+  const industries = [...new Set(all.map((tenant) => tenant.industry).filter((value): value is string => Boolean(value)))].sort();
+  const query = search.trim().toLowerCase();
+  const filtered = all
+    .filter((tenant) => status === "all" || tenant.status === status)
+    .filter((tenant) => industry === "all" || tenant.industry === industry)
+    .filter((tenant) => !query || `${tenant.business_name} ${tenant.slug}`.toLowerCase().includes(query));
 
   return (
-    <div className="space-y-6">
-      <PageHeader eyebrow="Clients" title="Client organizations" description="Every client is an isolated tenant: their users only ever see their own data." actions={<CreateClientButton />} />
-      <Card className="overflow-hidden">
-        <div className="border-b border-slate-100 p-4">
-          <div className="relative max-w-sm">
-            <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-            <label htmlFor="client-search" className="sr-only">Search clients</label>
-            <Input id="client-search" className="pl-9" placeholder="Search by name or slug" value={search} onChange={(event) => setSearch(event.target.value)} />
-          </div>
-        </div>
+    <div className="space-y-5">
+      <PageHeader title="Client organizations" description="Every client is an isolated tenant: their users only ever see their own data." actions={<CreateClientButton />} />
+      <MetricRow label="Client figures">
+        <MetricTile label="Clients" value={tenants.isLoading ? "–" : all.length} trend={{ label: `${added > 0 ? "+" : ""}${added} in 30 days`, direction: added > 0 ? "up" : "flat", good: added > 0 ? true : undefined }} series={growth} />
+        <MetricTile label="Active" value={tenants.isLoading ? "–" : active} detail={all.length - active > 0 ? `${all.length - active} inactive or suspended` : "All clients are active"} />
+        <MetricTile label="With a published audit" value={tenants.isLoading || runs.isLoading ? "–" : audited} detail={all.length - audited > 0 ? `${all.length - audited} still waiting for their first` : "Every client has one"} />
+      </MetricRow>
+      <TableCard
+        title="Clients"
+        toolbar={<>
+          <SearchInput label="Search clients" value={search} onChange={setSearch} />
+          <FilterSelect label="Status" value={status} onChange={setStatus} options={[{ value: "all", label: "All" }, ...["active", "inactive", "suspended"].map((value) => ({ value, label: statusLabel(value) }))]} />
+          <FilterSelect label="Industry" value={industry} onChange={setIndustry} options={[{ value: "all", label: "All" }, ...industries.map((value) => ({ value, label: value }))]} />
+        </>}
+        footer={<span>{filtered.length === all.length ? plural(all.length, "client") : `${filtered.length} of ${plural(all.length, "client")}`}</span>}
+      >
         <QueryView query={tenants} empty={<EmptyState icon={<Building2 />} title="No clients yet" description="Create the first client organization to start onboarding." action={<CreateClientButton />} />}>
-          {(items) => {
-            const filtered = items.filter((tenant) => `${tenant.business_name} ${tenant.slug}`.toLowerCase().includes(search.toLowerCase()));
-            if (filtered.length === 0) return <EmptyState title="No matching clients" />;
+          {() => {
+            if (filtered.length === 0) return <EmptyState title="No matching clients" description="Change the search or the filters." />;
             return (
               <div className="overflow-x-auto">
                 <table className="w-full min-w-[720px] text-left text-sm">
-                  <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
+                  <thead className="bg-slate-50 text-xs text-slate-600">
                     <tr>
                       <th scope="col" className="px-5 py-3 font-medium">Client</th>
                       <th scope="col" className="px-3 py-3 font-medium">Industry</th>
@@ -89,7 +111,7 @@ export function ClientsPage() {
                         <td className="px-3 py-3 text-right font-semibold tabular-nums">{latestRun.has(tenant.id) ? <RunScore run={latestRun.get(tenant.id)!} /> : "–"}</td>
                         <td className="px-3 py-3 text-slate-600">{formatDate(tenant.created_at)}</td>
                         <td className="px-5 py-3 text-right">
-                          <Link to={`/admin/clients/${tenant.id}`} className="inline-flex items-center gap-1 font-medium text-accent-700">Manage <ArrowUpRight aria-hidden="true" className="h-4 w-4" /></Link>
+                          <Link to={`/admin/clients/${tenant.id}`} aria-label={`Manage ${tenant.business_name}`} className={linkButton}>Manage <ArrowUpRight aria-hidden="true" className="h-3.5 w-3.5" /></Link>
                         </td>
                       </tr>
                     ))}
@@ -99,7 +121,7 @@ export function ClientsPage() {
             );
           }}
         </QueryView>
-      </Card>
+      </TableCard>
     </div>
   );
 }

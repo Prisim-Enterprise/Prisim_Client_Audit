@@ -96,7 +96,7 @@ describe("content approval screens", () => {
     await choose(/Client owner/);
     // The Overview card lists what needs a decision.
     expect(await screen.findByText("4 waiting for your approval")).toBeInTheDocument();
-    await userEvent.click(await screen.findByRole("link", { name: /Braces script/ }));
+    await userEvent.click((await screen.findAllByRole("link", { name: /Braces script/ }))[0]);
     await userEvent.click(await screen.findByRole("button", { name: "Send feedback" }));
     expect(await screen.findByText("Describe the changes you need.")).toBeInTheDocument();
     await userEvent.type(screen.getByLabelText("Your feedback"), "Make it shorter");
@@ -109,7 +109,7 @@ describe("content approval screens", () => {
 
     await choose(/PRISIM staff/);
     await openNav("Content");
-    await userEvent.click(await screen.findByRole("link", { name: /Braces script/ }));
+    await userEvent.click((await screen.findAllByRole("link", { name: /Braces script/ }))[0]);
     expect((await screen.findAllByText("Make it shorter")).length).toBeGreaterThan(0);
     await userEvent.click(screen.getByRole("button", { name: "Revise" }));
     const body = await screen.findByRole("textbox", { name: "Script" });
@@ -122,7 +122,7 @@ describe("content approval screens", () => {
 
     await choose(/Client owner/);
     await openNav("Approvals");
-    await userEvent.click(await screen.findByRole("link", { name: /Braces script/ }));
+    await userEvent.click((await screen.findAllByRole("link", { name: /Braces script/ }))[0]);
     await userEvent.click(await screen.findByRole("button", { name: "Approve" }));
     await userEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Approve" }));
     expect(await screen.findByText(/^Review next/)).toBeInTheDocument();
