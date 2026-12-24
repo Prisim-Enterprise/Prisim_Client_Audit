@@ -336,7 +336,8 @@ function ContentEditor({ item }: { item?: ContentItem }) {
         link_url: link || null,
         media: files.map((file) => ({ mime: file instanceof File ? file.type : file.mime })),
       });
-      if (problem) found[writing ? "body" : "media"] = `${problem}.`;
+      // A reel with both is already reported on the link field.
+      if (problem && !found.link) found[writing ? "body" : "media"] = `${problem}.`;
     }
     setErrors(found);
     if (Object.keys(found).length === 0) save.mutate(sendNow);

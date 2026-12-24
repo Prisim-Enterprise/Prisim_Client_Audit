@@ -202,6 +202,16 @@ SELECT pg_temp.swap_file('carousel',
     jsonb_build_array(pg_temp.file('c1.png', 'image/png'), pg_temp.file('c2.png', 'image/png'), pg_temp.file('c3.png', 'image/png')),
     jsonb_build_array(pg_temp.file('c1.png', 'image/png'), pg_temp.file('c4.png', 'image/png'), pg_temp.file('c3.png', 'image/png')), 'c2.png', 'c4.png');
 
+-- A reel is an uploaded video or a link, never both: the client would see two videos.
+SET LOCAL request.jwt.claims TO '{"sub":"00000000-0000-4000-8000-0000000013ad","role":"authenticated","aal":"aal2"}';
+INSERT INTO storage.objects (bucket_id, name) VALUES ('content', 'b1300000-0000-4000-8000-000000000000/both.mp4');
+SELECT set_config('t.item', public.save_content_draft('b1300000-0000-4000-8000-000000000000', NULL, 'reel',
+    jsonb_build_object('title', 'Both', 'link_url', 'https://drive.example/x', 'media', jsonb_build_array(pg_temp.file('both.mp4', 'video/mp4'))))::TEXT, TRUE);
+SELECT throws_ok($$ SELECT public.submit_content(pg_temp.item()) $$, '23514', 'A reel takes an uploaded video or a link, not both', 'a reel with a video and a link is not sent');
+SELECT lives_ok($$ SELECT public.save_content_draft('b1300000-0000-4000-8000-000000000000', pg_temp.item(), 'reel',
+    jsonb_build_object('title', 'Both', 'media', jsonb_build_array(pg_temp.file('both.mp4', 'video/mp4')))) $$, 'the link is taken off the draft');
+SELECT lives_ok($$ SELECT public.submit_content(pg_temp.item()) $$, 'a reel with only the video can be sent');
+
 RESET ROLE;
 SELECT * FROM finish();
 ROLLBACK;

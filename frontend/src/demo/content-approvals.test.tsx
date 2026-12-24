@@ -36,6 +36,7 @@ describe("content rules", () => {
     expect(contentProblem("reel", { ...base, media: [image] })).toMatch(/one video/);
     expect(contentProblem("reel", { ...base, media: [video] })).toBeNull();
     expect(contentProblem("reel", { ...base, link_url: "https://x.example" })).toBeNull();
+    expect(contentProblem("reel", { ...base, media: [video], link_url: "https://x.example" })).toMatch(/not both/);
     expect(contentProblem("post", { ...base, media: [image, image] })).toMatch(/exactly one/);
     expect(contentProblem("carousel", { ...base, media: [image] })).toMatch(/two slides/);
     expect(contentProblem("carousel", { ...base, media: [image, video] })).toBeNull();

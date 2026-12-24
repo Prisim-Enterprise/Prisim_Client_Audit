@@ -75,6 +75,7 @@ export function contentProblem(
 ): string | null {
   const files = version.media.length;
   if (type === "reel") {
+    if (files > 0 && version.link_url) return "A reel takes an uploaded video or a link, not both";
     const uploaded = files === 1 && isVideo(version.media[0].mime);
     return uploaded || (files === 0 && version.link_url) ? null : "A reel needs one video or a link to it";
   }

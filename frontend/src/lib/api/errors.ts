@@ -33,6 +33,7 @@ const SAFE_DATABASE_MESSAGES = [
   /^Describe the changes you need$/,
   /^This content has changed\. Reload to see the latest version$/,
   /^A reel needs one video or a link to it$/,
+  /^A reel takes an uploaded video or a link, not both$/,
   /^A post needs exactly one image or video$/,
   /^A carousel needs at least two slides$/,
   /^Write the text before sending it for approval$/,

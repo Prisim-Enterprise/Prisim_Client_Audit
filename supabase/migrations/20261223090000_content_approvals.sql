@@ -350,7 +350,10 @@ BEGIN
     FROM jsonb_array_elements(v_version.media) AS m(file);
 
     -- Same rules as contentProblem() in frontend/src/features/content/model.ts.
-    IF v_item.content_type = 'reel'
+    -- A reel with both would show the client two videos, one of them stale.
+    IF v_item.content_type = 'reel' AND v_files > 0 AND v_version.link_url IS NOT NULL THEN
+        RAISE EXCEPTION 'A reel takes an uploaded video or a link, not both' USING ERRCODE = '23514';
+    ELSIF v_item.content_type = 'reel'
        AND NOT ((v_files = 1 AND v_videos = 1) OR (v_files = 0 AND v_version.link_url IS NOT NULL)) THEN
         RAISE EXCEPTION 'A reel needs one video or a link to it' USING ERRCODE = '23514';
     ELSIF v_item.content_type = 'post' AND v_files <> 1 THEN
