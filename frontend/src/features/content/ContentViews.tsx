@@ -4,7 +4,8 @@ import { useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { Badge, type BadgeTone } from "../../components/ui/Badge";
 import { Button } from "../../components/ui/Button";
-import { formatDate, formatDateTime } from "../../lib/analytics";
+import { MetricRow, MetricTile } from "../../components/dashboard/Dashboard";
+import { formatDate, formatDateTime, relativeTime } from "../../lib/analytics";
 import { queryKeys, useApi } from "../../lib/api/ApiProvider";
 import type { ContentItem, ContentMedia, ContentStatus, ContentType, ContentVersion, Tenant } from "../../lib/api/types";
 import { cn } from "../../lib/utils";
@@ -163,6 +164,47 @@ export function VersionHistory({ item, selectedId, onSelect }: { item: ContentIt
         );
       })}
     </ol>
+  );
+}
+
+/** The left-hand panel of a content page: every version sent and what the client said. */
+export function HistoryRail({ item, selectedId, onSelect }: { item: ContentItem; selectedId: string | undefined; onSelect: (versionId: string) => void }) {
+  const sent = sentVersions(item).length;
+  return (
+    <section aria-label="History">
+      <div className="flex items-center justify-between gap-3 border-b border-slate-200 px-5 pb-4 pt-6">
+        <h2 className="text-[20px] font-semibold leading-7 tracking-tight text-ink-950">History</h2>
+        <span className="rounded-md border border-slate-200 bg-white px-1.5 text-xs font-medium tabular-nums text-slate-600">{sent} sent</span>
+      </div>
+      <VersionHistory item={item} selectedId={selectedId} onSelect={onSelect} />
+    </section>
+  );
+}
+
+/** Where a piece of content stands: versions, rounds of feedback and the date that matters now. */
+export function ContentFigures({ item, staff = false }: { item: ContentItem; staff?: boolean }) {
+  const sent = sentVersions(item);
+  const rounds = item.reviews.filter((review) => review.decision === "changes_requested").length;
+  const approval = approvalOf(item);
+  const latest = sent[0];
+  const date = approval
+    ? { label: "Approved on", value: formatDate(approval.created_at), detail: approval.reviewer_name }
+    : item.status === "in_review" && latest?.due_date
+      ? { label: "Approve by", value: formatDate(latest.due_date), detail: `Sent ${relativeTime(latest.submitted_at)}` }
+      : latest
+        ? { label: "Last sent", value: relativeTime(latest.submitted_at), detail: formatDate(latest.submitted_at) }
+        : { label: "Last sent", value: "Not yet", detail: "Not sent to the client" };
+  return (
+    <MetricRow label="Content figures">
+      <MetricTile label="Versions sent" value={sent.length} detail={staff && draftVersion(item) ? "Plus a draft that is not sent" : undefined} />
+      <MetricTile
+        label="Rounds of changes"
+        value={rounds}
+        trend={item.status === "changes_requested" ? { label: "One open now", direction: "flat", good: false } : undefined}
+        detail={rounds === 0 ? "No changes asked for" : undefined}
+      />
+      <MetricTile label={date.label} value={date.value} detail={date.detail} />
+    </MetricRow>
   );
 }
 

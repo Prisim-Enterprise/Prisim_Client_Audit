@@ -3,14 +3,14 @@ import { ArrowLeft, ArrowRight, Check, CheckCheck, MessageSquareText } from "luc
 import { useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { toast } from "sonner";
-import { countByDay, FilterSelect, lastDays, MetricRow, MetricTile, SearchInput, TableCard } from "../../components/dashboard/Dashboard";
+import { countByDay, DashboardShell, FilterSelect, lastDays, MetricRow, MetricTile, SearchInput, TableCard } from "../../components/dashboard/Dashboard";
 import { Alert } from "../../components/ui/Alert";
 import { Button } from "../../components/ui/Button";
 import { ConfirmButton, Select, Tabs, Textarea } from "../../components/ui/Controls";
 import { Field } from "../../components/ui/Field";
 import { LoadingState } from "../../components/ui/LoadingState";
 import { EmptyState, ErrorState, PageHeader, QueryView, SectionCard } from "../../components/ui/States";
-import { ContentList, ContentPreview, ContentStatusBadge, ContentTypeLabel, VersionHistory } from "../../features/content/ContentViews";
+import { ContentFigures, ContentList, ContentPreview, ContentStatusBadge, ContentTypeLabel, HistoryRail } from "../../features/content/ContentViews";
 import { CONTENT_GROUPS, approvalOf, newestVersion, reviewOf, sentVersions, type ContentGroup } from "../../features/content/model";
 import { formatDate, formatDateTime } from "../../lib/analytics";
 import { queryKeys, useApi } from "../../lib/api/ApiProvider";
@@ -128,16 +128,16 @@ function ApprovalDetail({ itemId }: { itemId: string }) {
   const next = (list.data ?? []).find((entry) => entry.status === "in_review" && entry.id !== item.id);
 
   return (
-    <div className="space-y-6">
+    <DashboardShell feed={<HistoryRail item={item} selectedId={version.id} onSelect={setSelected} />}>
       <Link to={`${workspace.base}/approvals`} className="inline-flex items-center gap-1.5 text-sm text-slate-500 hover:text-ink-950">
         <ArrowLeft aria-hidden="true" className="h-4 w-4" /> Approvals
       </Link>
       <PageHeader
-        eyebrow={workspace.business_name}
         title={version.title}
         description={<span className="inline-flex flex-wrap items-center gap-3"><ContentTypeLabel type={item.content_type} /><ContentStatusBadge status={item.status} />{item.status === "in_review" && latest.due_date && <span>Please approve by {formatDate(latest.due_date)}</span>}</span>}
       />
-      <div className="grid items-start gap-5 lg:grid-cols-[1.6fr_1fr]">
+      <ContentFigures item={item} />
+      <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
         <SectionCard
           title={`Version ${version.version_no}`}
           description={`Sent ${formatDateTime(version.submitted_at)}`}
@@ -230,13 +230,8 @@ function ApprovalDetail({ itemId }: { itemId: string }) {
               )}
             </div>
           </SectionCard>
-          {(sentVersions(item).length > 1 || item.reviews.length > 0) && (
-            <SectionCard title="History">
-              <VersionHistory item={item} selectedId={version.id} onSelect={setSelected} />
-            </SectionCard>
-          )}
         </div>
       </div>
-    </div>
+    </DashboardShell>
   );
 }

@@ -1,9 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, ArrowRight, Pencil, Plus, Replace, Send, Trash2, Undo2, Upload, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, CheckCircle2, Circle, Pencil, Plus, Replace, Send, Trash2, Undo2, Upload, X } from "lucide-react";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
-import { countByDay, FilterSelect, lastDays, MetricRow, MetricTile, plural, SearchInput, TableCard } from "../../components/dashboard/Dashboard";
+import { countByDay, DashboardShell, FilterSelect, lastDays, MetricRow, MetricTile, plural, SearchInput, TableCard } from "../../components/dashboard/Dashboard";
 import { Alert } from "../../components/ui/Alert";
 import { Button } from "../../components/ui/Button";
 import { ConfirmButton, Select, Tabs, Textarea } from "../../components/ui/Controls";
@@ -11,7 +11,7 @@ import { Field } from "../../components/ui/Field";
 import { Input } from "../../components/ui/Input";
 import { LoadingState } from "../../components/ui/LoadingState";
 import { EmptyState, ErrorState, PageHeader, QueryView, SectionCard } from "../../components/ui/States";
-import { ContentList, ContentPreview, ContentStatusBadge, ContentTypeLabel, VersionHistory, useContentUrls } from "../../features/content/ContentViews";
+import { ContentFigures, ContentList, ContentPreview, ContentStatusBadge, ContentTypeLabel, HistoryRail, useContentUrls } from "../../features/content/ContentViews";
 import {
   CONTENT_GROUPS,
   CONTENT_TYPES,
@@ -190,14 +190,13 @@ export function StaffContentDetailPage() {
   };
 
   return (
-    <div className="space-y-6">
+    <DashboardShell feed={<HistoryRail item={item} selectedId={version.id} onSelect={setSelected} />}>
       <Link to="/admin/content" className="inline-flex items-center gap-1.5 text-sm text-slate-500 hover:text-ink-950">
         <ArrowLeft aria-hidden="true" className="h-4 w-4" /> Content
       </Link>
       <PageHeader
-        eyebrow={tenant.data?.business_name ?? "Client"}
         title={newest.title}
-        description={<span className="inline-flex flex-wrap items-center gap-3"><ContentTypeLabel type={item.content_type} /><ContentStatusBadge status={item.status} />{newest.due_date && <span>Approve by {formatDate(newest.due_date)}</span>}</span>}
+        description={<span className="inline-flex flex-wrap items-center gap-3"><span>{tenant.data?.business_name ?? "Client"}</span><ContentTypeLabel type={item.content_type} /><ContentStatusBadge status={item.status} />{newest.due_date && <span>Approve by {formatDate(newest.due_date)}</span>}</span>}
         actions={(
           <>
             {item.status === "draft" && (
@@ -239,22 +238,18 @@ export function StaffContentDetailPage() {
           </>
         )}
       />
+      <ContentFigures item={item} staff />
       {feedback && <Alert title={`${feedback.reviewer_name} requested changes`}><span className="whitespace-pre-wrap">{feedback.comment}</span></Alert>}
       {problem && <Alert title="Not ready to send">{problem}.</Alert>}
-      <div className="grid items-start gap-5 lg:grid-cols-[1.6fr_1fr]">
-        <SectionCard
+      <SectionCard
           title={version.submitted_at ? `Version ${version.version_no}` : `Version ${version.version_no} (not sent)`}
           description={version.submitted_at ? "As the client sees it." : "Only PRISIM staff can see this version."}
           actions={version.id !== newest.id && <Button size="small" variant="secondary" onClick={() => setSelected(null)}>Show latest</Button>}
         >
           {version.note && <p className="whitespace-pre-wrap border-b border-slate-100 px-5 py-4 text-sm leading-6 text-slate-600 sm:px-6"><span className="font-semibold text-ink-950">Note to client: </span>{version.note}</p>}
           <ContentPreview type={item.content_type} version={version} />
-        </SectionCard>
-        <SectionCard title="Approval history">
-          <VersionHistory item={item} selectedId={version.id} onSelect={setSelected} />
-        </SectionCard>
-      </div>
-    </div>
+      </SectionCard>
+    </DashboardShell>
   );
 }
 
@@ -390,8 +385,17 @@ function ContentEditor({ item }: { item?: ContentItem }) {
   };
 
   const label = contentType(type);
+  const ready = contentProblem(type, { body, link_url: link || null, media: files.map((file) => ({ mime: file instanceof File ? file.type : file.mime })) }) === null;
+  const checklist: Array<{ label: string; done: boolean; optional?: boolean }> = [
+    { label: "Client chosen", done: Boolean(tenantId) },
+    { label: "Title entered", done: Boolean(title.trim()) },
+    { label: writing ? "Text written" : type === "carousel" ? "Slides added" : type === "reel" ? "Video or link added" : "Image or video added", done: ready },
+    { label: "Note to the client", done: Boolean(note.trim()), optional: true },
+    { label: "Approve-by date", done: Boolean(dueDate), optional: true },
+  ];
+  const missing = checklist.filter((step) => !step.optional && !step.done).length;
   return (
-    <div className="mx-auto max-w-3xl space-y-6">
+    <div className="mx-auto max-w-5xl space-y-5">
       <Link to={item ? `/admin/content/${item.id}` : "/admin/content"} className="inline-flex items-center gap-1.5 text-sm text-slate-500 hover:text-ink-950">
         <ArrowLeft aria-hidden="true" className="h-4 w-4" /> {item ? "Back without saving" : "Content"}
       </Link>
@@ -399,7 +403,7 @@ function ContentEditor({ item }: { item?: ContentItem }) {
       {feedback?.decision === "changes_requested" && (
         <Alert title={`${feedback.reviewer_name} asked for`}><span className="whitespace-pre-wrap">{feedback.comment}</span></Alert>
       )}
-      <form noValidate onSubmit={(event: FormEvent) => { event.preventDefault(); submit(true); }}>
+      <form noValidate className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_280px]" onSubmit={(event: FormEvent) => { event.preventDefault(); submit(true); }}>
         <SectionCard title="Content">
           <div className="space-y-5 p-5 sm:p-6">
             {!item && (
@@ -450,6 +454,21 @@ function ContentEditor({ item }: { item?: ContentItem }) {
               <Send aria-hidden="true" className="h-4 w-4" /> {save.isPending && save.variables ? "Sending…" : "Send for approval"}
             </Button>
           </div>
+        </SectionCard>
+        <SectionCard title="Before you send" description={missing === 0 ? "Ready to send" : `${missing} still needed`} className="lg:sticky lg:top-24">
+          <ul className="divide-y divide-slate-100 px-5">
+            {checklist.map((step) => (
+              <li key={step.label} className="flex items-center gap-2.5 py-3 text-sm">
+                {step.done
+                  ? <CheckCircle2 aria-hidden="true" className="h-4 w-4 shrink-0 text-emerald-600" />
+                  : <Circle aria-hidden="true" className="h-4 w-4 shrink-0 text-slate-300" />}
+                <span className={step.done ? "text-slate-500" : "font-medium text-ink-950"}>{step.label}</span>
+                <span className="sr-only">{step.done ? "(done)" : step.optional ? "(optional, not added)" : "(to do)"}</span>
+                {step.optional && !step.done && <span className="ml-auto text-xs text-slate-500">Optional</span>}
+              </li>
+            ))}
+          </ul>
+          <p className="border-t border-slate-100 px-5 py-3 text-xs leading-5 text-slate-500">A saved draft stays with PRISIM. The client is told only when you send it.</p>
         </SectionCard>
       </form>
     </div>

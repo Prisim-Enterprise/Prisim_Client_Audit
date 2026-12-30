@@ -47,9 +47,9 @@ export function TermsOfServicePage() {
   }, []);
 
   return (
-    <div className="min-h-screen bg-slate-50">
+    <div className="min-h-screen bg-white">
       <header className="border-b border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-4xl items-center justify-between gap-4 px-5 py-5 sm:px-8">
+        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-5 sm:px-8">
           <Brand />
           <Link to="/login" className="text-sm font-semibold text-accent-700 hover:text-accent-800">
             Sign in
@@ -57,8 +57,8 @@ export function TermsOfServicePage() {
         </div>
       </header>
 
-      <main className="mx-auto max-w-4xl px-5 py-10 sm:px-8 sm:py-14">
-        <p className="text-xs font-semibold uppercase tracking-[0.16em] text-accent-700">Legal</p>
+      <main className="mx-auto max-w-6xl px-5 py-8 sm:px-8 sm:py-10">
+        <p className="inline-flex rounded-md bg-accent-50 px-2 py-1 text-xs font-medium text-accent-700 ring-1 ring-inset ring-accent-600/15">Legal</p>
         <h1 className="mt-2 text-3xl font-semibold tracking-tight text-ink-950 sm:text-4xl">Terms of Service</h1>
         <dl className="mt-3 flex flex-wrap gap-x-6 gap-y-1 text-sm text-slate-600">
           <div className="flex gap-1.5"><dt className="font-medium">Effective date:</dt><dd>{TERMS_EFFECTIVE_DATE}</dd></div>
@@ -72,12 +72,13 @@ export function TermsOfServicePage() {
           which explains how personal data is handled.
         </p>
 
-        <nav aria-label="Contents" className="mt-8 rounded-xl border border-slate-200 bg-white p-5 sm:p-6">
-          <h2 className="text-sm font-semibold text-ink-950">Contents</h2>
-          <ol className="mt-3 grid gap-1.5 text-sm text-slate-600 sm:grid-cols-2">
+        <div className="mt-8 lg:grid lg:grid-cols-[250px_minmax(0,1fr)] lg:items-start lg:gap-10">
+        <nav aria-label="Contents" className="rounded-xl border border-slate-200 bg-surface p-4 lg:sticky lg:top-6 lg:max-h-[calc(100vh-3rem)] lg:overflow-y-auto">
+          <h2 className="px-1.5 text-xs font-medium text-slate-500">Contents</h2>
+          <ol className="mt-2 grid gap-0.5 text-sm text-slate-600 sm:grid-cols-2 lg:grid-cols-1">
             {SECTIONS.map(([id, title], index) => (
               <li key={id}>
-                <a href={`#${id}`} className="hover:text-accent-700 hover:underline">
+                <a href={`#${id}`} className="block rounded-lg px-1.5 py-1.5 hover:bg-slate-200/50 hover:text-ink-950">
                   {index + 1}. {title}
                 </a>
               </li>
@@ -85,7 +86,7 @@ export function TermsOfServicePage() {
           </ol>
         </nav>
 
-        <div className="mt-10 space-y-10 text-[15px] leading-7 text-slate-700">
+        <div className="mt-10 space-y-10 text-[15px] leading-7 text-slate-700 lg:mt-0">
           <Section id="acceptance">
             <p>
               The PRISIM Client Audit Portal (the &ldquo;portal&rdquo;) is operated by <strong>PRISIM</strong>
@@ -257,10 +258,11 @@ export function TermsOfServicePage() {
             <CompanyAddress />
           </Section>
         </div>
+        </div>
       </main>
 
       <footer className="border-t border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-4xl flex-col gap-2 px-5 py-6 text-xs text-slate-500 sm:flex-row sm:justify-between sm:px-8">
+        <div className="mx-auto flex max-w-6xl flex-col gap-2 px-5 py-6 text-xs text-slate-500 sm:flex-row sm:justify-between sm:px-8">
           <span>
             © {new Date().getFullYear()} PRISIM. All rights reserved. ·{" "}
             <Link to="/privacy-policy" className="hover:text-accent-700">Privacy Policy</Link>
