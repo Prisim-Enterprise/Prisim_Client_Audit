@@ -98,7 +98,7 @@ export function ClientUsersPanel({ tenantId, tenantActive }: { tenantId: string;
     <div className="space-y-5">
       <SectionCard
         title="Add a client user"
-        description={<>Creates the person&apos;s account and gives them access to this client only. They set their own password with a single-use link; no password is ever sent. Their details are handled under the <Link to="/privacy-policy" target="_blank" className="font-medium text-accent-700 hover:underline">Privacy Policy</Link>.</>}
+        description={<>Gives a person access to this client only. If their email already has an account, that account is assigned to this client; otherwise a new account is created. They set their own password with a single-use link; no password is ever sent. Their details are handled under the <Link to="/privacy-policy" target="_blank" className="font-medium text-accent-700 hover:underline">Privacy Policy</Link>.</>}
       >
         {tenantActive ? (
           <form
